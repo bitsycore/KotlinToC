@@ -252,6 +252,9 @@ abstract class IntegrationPart(private val mShard: Int) {
 	private val kNativeTestOptIns = listOf("kotlin.experimental.ExperimentalNativeApi", "kotlin.native.ObsoleteNativeApi",
 		"kotlin.native.concurrent.ObsoleteWorkersApi", "kotlinx.cinterop.ExperimentalForeignApi", "kotlin.ExperimentalStdlibApi")
 
+	/** A box test the compiler's own suite does not run on the JVM. */
+	private val kIgnoredOnJvm = Regex("""(?m)^// IGNORE_BACKEND(_K2)?: .*\bJVM(_IR)?\b""")
+
 	/** Kotlin's hard keywords, which a part of a package name cannot be. */
 	private val kKeywords = setOf("as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
 		"null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while")
@@ -336,11 +339,14 @@ abstract class IntegrationPart(private val mShard: Int) {
 		val vGroups = ArrayList<TestGroup>()
 		for (vFolder in vFolders) {
 			val vFiles = vFolder.listFiles { vFile -> vFile.isFile && vFile.extension == "kt" }!!.sortedBy { it.name }
-			val (vTests, vOthers) = split(vFiles) ?: continue
+			val (vAllTests, vOthers) = split(vFiles) ?: continue
+			// A test the compiler's own suite leaves out on the JVM (`// IGNORE_BACKEND: JVM`, what the JVM's front end refuses)
+			// is compiled in C only, decided by its own `box()`, as Kotlin/Native's runtime tests are.
+			val (vCOnly, vTests) = vAllTests.partition { kIgnoredOnJvm.containsMatchIn(it.readText()) }
 			val vRelative = vFolder.relativeTo(vRoot).invariantSeparatorsPath
 			val vGroup = TestGroup("box/$vRelative", vFolder, "box-" + vRelative.replace('/', '-'), vTests, vOthers + vHelpers)
 			// Each file in a package of its own (they all declare `box()`), with a test that calls it: as its `main` did.
-			for (vFile in vTests + vOthers) {
+			for (vFile in vAllTests + vOthers) {
 				val vPackage = "boxtest." + (vRelative + "/" + vFile.nameWithoutExtension).split('/', '-', '.').joinToString(".") { vPart ->
 					vPart.replace(Regex("[^A-Za-z0-9_]"), "_").let { if (it.first().isDigit()) "_$it" else it }.lowercase().let { if (it in kKeywords) "${it}_" else it }
 				}
@@ -352,6 +358,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n")
 				}
 			}
+			vGroup.cExtra = vCOnly.map { vGroup.copies.getValue(it) }
 			vGroups += vGroup
 		}
 		return vGroups.map { vGroup -> named(vGroup.name, "box") { checkGroup(vGroup) } }
@@ -670,9 +677,11 @@ abstract class IntegrationPart(private val mShard: Int) {
 		fun printed(inLines: List<String>): List<String> = inLines.map { kotlinNames(it) }.filter { vLine -> vVarying.none { varies(vLine, it) } }
 		val vResults = ArrayList<String>()
 		val vFailedByFile = LinkedHashMap<File?, MutableList<String>>()
-		// The tests of the C side's own files (a library's `nativeTest`, as Kotlin/Native's, compiled from a copy under `gen/native`):
-		// no JVM side, their own assertions decide.
-		fun isNativeOnly(inFile: File?): Boolean = inFile != null && inFile.invariantSeparatorsPath.let { "/nativeTest/" in it || "/nativeCommonTest/" in it }
+		// The tests of the C side's own files (a library's `nativeTest`, as Kotlin/Native's, compiled from a copy under `gen/native`;
+		// any file the group compiles in C only, a box test left out on the JVM): no JVM side, their own assertions decide.
+		val vCOnly = inGroup.cExtra.map { it.absoluteFile.normalize().invariantSeparatorsPath }.toSet()
+		fun isNativeOnly(inFile: File?): Boolean = inFile != null && (inFile.invariantSeparatorsPath.let { "/nativeTest/" in it || "/nativeCommonTest/" in it } ||
+			inFile.absoluteFile.normalize().invariantSeparatorsPath in vCOnly)
 		for ((vName, vOutcome) in vC) {
 			val vFile = fileOfTest(vName)
 			val vOnJvm = vJvm?.get(vName)?.takeIf { !isNativeOnly(vFile) }

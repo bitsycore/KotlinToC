@@ -58,10 +58,15 @@ sources + library sources + generated bindings
 
 - The plugin receives the module's IR after the compiler's front end and before any JVM
   lowering; when it is done it empties the module, so no JVM code is generated.
-- The front end is the JVM's, with one of its checks taken out: the inline checks of no
-  platform stand in for the JVM's (`Ktc2InlineChecks`, a front-end session component of the
-  plugin), so a local `inline fun`, which only the JVM refuses, compiles, as on Kotlin/Native
-  (kotlinx-datetime has some). The JVM side of the suite compiles with the JVM's checks.
+- The front end is the JVM's, with the checks taken out that only the JVM makes
+  (`Ktc2InlineChecks`, a front-end session component of the plugin): the inline checks of no
+  platform stand in for the JVM's, so a local `inline fun` compiles, as on Kotlin/Native
+  (kotlinx-datetime has some); and the JVM's refusal of an array as the upper bound of a type
+  parameter (`FirUpperBoundsChecker`) is left out: the set of the session's type parameter
+  checkers is replaced, before the platform's checkers are registered, by one that refuses that
+  checker (a private field of the compiler's, reached by reflection: a new Kotlin version that
+  changes it leaves the check in, which a box test then shows). The JVM side of the suite compiles
+  with every JVM check.
 - **KIR** (`kir/Kir.kt`) is a small typed form: statements (`KLet`, `KSet`, `KFieldSet`,
   `KIf`, `KLoop`, `KReturn`...) over expressions. Calls and allocations are only ever the
   whole right-hand side of a statement, every temporary has a name, control flow is explicit.

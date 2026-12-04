@@ -258,7 +258,9 @@ dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, t
 Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`
 and `enum` are taken (657 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
-part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. `basics/*.skip` names the unchecked casts that
+part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. A test the compiler's own suite leaves out on the
+JVM (`// IGNORE_BACKEND: JVM`: what the JVM's front end refuses and Native accepts) is compiled in C only, decided by its
+own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its group). `basics/*.skip` names the unchecked casts that
 differ (`PLAN.md` 2.6).
 
 To take in more: `git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin

@@ -39,16 +39,17 @@ the base is fine when plain Kotlin needs it.
 No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 
 ---------------------------------------------------------------------------
-## 1. Where it stands (2026-11-23)
+## 1. Where it stands (2026-12-04)
 ---------------------------------------------------------------------------
 
-- **Last green commit**: `19829a13` (the box tests of `inlineClasses`, 2026-11-23): CI green on Linux, macOS,
-  Windows, MSVC and AddressSanitizer on Linux (run 45210281224, `gh run list --repo bitsycore/KotlinToC`); the whole
-  suite passes on the Mac too.
+- **Last green push**: `8b646895` (2026-11-23, the array casts): CI green on Linux, macOS, Windows, MSVC and
+  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`).
+- **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
+  standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.
 - **The suite**: five categories, about 125 programs and groups: `integration` (51 files), `ktc2` (146 files of
   ktc2's own tests), `stdlib` (180 files of the standard library's tests and 17 of Kotlin/Native's runtime tests),
   `box` (2,576 of the Kotlin compiler's box tests: the coroutines' 425 and 2,151 more, `inlineClasses` the last folder taken) and `modules` (557 files of the
-  bundled libraries' own tests). One `.pending` (a box test of `ranges`, 2.3); the `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
+  bundled libraries' own tests). No `.pending`; the `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
 - **The libraries**: kotlinx.coroutines (with -test), kotlinx.serialization (with JSON and json-io), kotlinx-io,
   kotlinx-datetime, kotlinx.collections.immutable and atomicfu are bundled as they are and pass their own tests in C
   and on the JVM, with no leak.
@@ -63,17 +64,33 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 The objective (2026-11-18): every test of the Kotlin standard library, of each bundled kotlinx library, of the Kotlin
 compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotlin/Native.
 
+### 2.1 The kotlinx libraries: what is left of their own tests (3 to 5 days)
+Compared with each library's repository at the pinned tag (2026-12-04; the JVM's, JS's, Wasm's and the build's tests
+left out): every `commonTest`, `concurrentTest` and native test is taken but these. In order:
+- [ ] kotlinx-serialization-json-io: `formats/json-io/commonTest/IoTests.kt` (the one test file of the bundled module).
+- [ ] kotlinx-serialization: `formats/json/commonTest/EscapeMarkersTest.kt`, `formats/json-tests/nativeTest/
+  MultiWorkerJsonTest.kt` (workers, which ktc2 has), and `guide/test` (5 files: the guide's examples checked).
+- [ ] atomicfu: `atomicfu/src/nativeTest/SynchronizedTest.kt` (left out for its workers, which ktc2 has now).
+- [ ] kotlinx-datetime: `core/commonKotlin/test` (6 files: its own time zone rules and ThreeTen's tests, on internals
+  Native has), and the tests of each system: `core/windows/test`, `core/linux/test`, `core/darwin/test`,
+  `core/tzdbOnFilesystem/test` (each run on its system only: a group of the system, as `files.txt` lines do).
+- [ ] kotlinx-io: `core/mingw/test` (Windows) and `core/apple/test`, `bytestring/apple/test` (Apple: `NSInputStream`
+  and the like, through Apple's bindings, which ktc2 makes from their headers).
+- [ ] kotlinx-coroutines: `kotlinx-coroutines-core/nativeOther/test` and `nativeDarwin/test` (the launcher of Native's
+  tests and the main dispatcher of Darwin).
+- [ ] The formats of kotlinx.serialization ktc2 does not bundle yet: `cbor` (16 test files), `protobuf` (34 and one
+  native), `properties` (2). Each a new bundled module (`modules/<name>/`, taken as it is, as `kotlinx-serialization`
+  is), with its tests. `hocon` is the JVM's only.
+
 ### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
 5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several
-files, language options or the JVM). 2,151 are in (with `ranges` and `inlineClasses`, 2026-11-23); one waits in `tests/box/pending/` with its reason. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
+files, language options or the JVM). 2,152 are in (with `ranges` and `inlineClasses`, 2026-11-23), none pending; a test the compiler's suite leaves out on
+the JVM (`// IGNORE_BACKEND: JVM`) runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
 --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
 compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir>
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
 `error:` and `not supported yet` lines of the log first. Folders by size, the order to take them:
-- [ ] `tests/box/pending/ranges/forInIndices/kt43159_ArrayUpperBound`: the JVM's front end refuses an array as the
-  upper bound of a type parameter (`FirUpperBoundsChecker`, a JVM declaration checker); Native accepts it. Take that
-  one checker out of ktc2's front end, as its inline checks were (`Ktc2InlineChecks`), and move the test back.
 - [ ] `callableReference` (244), `inference` (188), `bridges` (135),
   `delegatedProperty` (127), `functions` (96), `primitiveTypes` (94), `objects` (91), `properties` (90), `arrays` (76),
   `defaultArguments` (71), `regressions` (61), `diagnostics` (57), `innerNested` (50), `extensionFunctions` (49),

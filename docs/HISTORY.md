@@ -1232,6 +1232,10 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
 - 2026-11-23, `PLAN.md` 2.2, the owner's option (c): an array cast to an array of a narrower element type has its
   elements checked at the cast (`box/basics/unchecked_cast5`, `6`, `6x` pass: a String was read as a `Data`). The other
   unchecked casts are accepted differences (`PLAN.md`, section 7).
+- 2026-12-04, `PLAN.md` 2.3: the last pending box test (`ranges/forInIndices/kt43159_ArrayUpperBound`, an array as the
+  upper bound of a type parameter) passes: ktc2's front end leaves out the JVM's `FirUpperBoundsChecker`, as it left out
+  the JVM's inline checks, and a box test the compiler's suite leaves out on the JVM runs in C only. The kotlinx
+  libraries' own tests compared with their repositories: what is left is `PLAN.md` 2.1.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

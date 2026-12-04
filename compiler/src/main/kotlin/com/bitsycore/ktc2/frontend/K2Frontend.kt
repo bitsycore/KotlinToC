@@ -2,6 +2,7 @@
 
 package com.bitsycore.ktc2.frontend
 
+import org.jetbrains.kotlin.fir.analysis.nullableCheckersComponent
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.ExitCode
@@ -483,9 +484,10 @@ class Ktc2FirRegistrar : org.jetbrains.kotlin.fir.extensions.FirExtensionRegistr
 }
 
 /**
- * Puts the inline checks of no platform in the place of the JVM's, which ktc2's front end is: a local `inline fun`
- * is refused only by the JVM (kotlinx-datetime has some, which Kotlin/Native compiles). The JVM side of the suite still
- * compiles with the JVM's checks.
+ * Takes out of ktc2's front end, which is the JVM's, the checks of the JVM that Kotlin/Native does not make: the inline
+ * checks of no platform replace the JVM's (a local `inline fun` is refused only by the JVM; kotlinx-datetime has some),
+ * and the JVM's refusal of an array as the upper bound of a type parameter (`FirUpperBoundsChecker`, the box test
+ * `ranges/forInIndices/kt43159_ArrayUpperBound`) is removed. The JVM side of the suite still compiles with every check.
  */
 @OptIn(org.jetbrains.kotlin.fir.SessionConfiguration::class)
 class Ktc2InlineChecks(inSession: org.jetbrains.kotlin.fir.FirSession) : org.jetbrains.kotlin.fir.extensions.FirExtensionSessionComponent(inSession) {
@@ -495,6 +497,35 @@ class Ktc2InlineChecks(inSession: org.jetbrains.kotlin.fir.FirSession) : org.jet
 			// As a plain component: the composable `register` would add it to the JVM's, whose check would still run.
 			object : org.jetbrains.kotlin.fir.analysis.checkers.FirInlineCheckerPlatformSpecificComponent() {} as org.jetbrains.kotlin.fir.FirSessionComponent,
 		)
+		refuseJvmOnlyCheckers(inSession)
+	}
+
+	/** A set of checkers that refuses the JVM's checkers Kotlin/Native has no counterpart of. */
+	private class WithoutJvmOnly<T>(inKept: Collection<T>) : LinkedHashSet<T>(inKept) {
+		override fun add(element: T): Boolean = if (kJvmOnly.contains(element as Any?)) false else super.add(element)
+	}
+
+	companion object {
+		/** The JVM's checkers ktc2 leaves out: Kotlin/Native accepts what they refuse. */
+		private val kJvmOnly: Set<Any> = setOf(org.jetbrains.kotlin.fir.analysis.jvm.checkers.declaration.FirUpperBoundsChecker)
+
+		/**
+		 * The platform's checkers are registered after this component is made: the set they go into is replaced by one that
+		 * refuses [kJvmOnly]. It is a private field of the compiler's (`CompositeDeclarationCheckers`), reached by
+		 * reflection; if a new version of Kotlin changes it, nothing is replaced and the JVM's check stays.
+		 */
+		private fun refuseJvmOnlyCheckers(inSession: org.jetbrains.kotlin.fir.FirSession) {
+			val vComponent = inSession.nullableCheckersComponent ?: return
+			// The JVM's checkers go to the common set or the platform set by their kind: both refuse them.
+			for (vCheckers in listOf(vComponent.commonDeclarationCheckers, vComponent.platformDeclarationCheckers)) {
+				runCatching {
+					val vField = vCheckers.javaClass.getDeclaredField("typeParameterCheckers")
+					vField.isAccessible = true
+					@Suppress("UNCHECKED_CAST")
+					vField.set(vCheckers, WithoutJvmOnly(vField.get(vCheckers) as Collection<Any>))
+				}
+			}
+		}
 	}
 }
 
