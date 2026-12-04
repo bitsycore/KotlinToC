@@ -390,6 +390,17 @@ internal class BodyBuilder(
 		// The first parameters of a function reference's `invoke` are its bound values: they come from the closure, below.
 		vIr.parameters.forEachIndexed { vIndex, vParam -> if (vIndex + vOffset >= 0) mLocals[vParam] = mFunction.params[vIndex + vOffset] }
 		mCellVariables += mImporter.captures.cellVariables(vIr)
+		// A constructor runs the class's `init` blocks and property initializers, which are not in its own IR: a `var` of
+		// theirs that a lambda changes is a cell too.
+		if (vIr is IrConstructor) {
+			for (vDeclaration in vIr.parentAsClass.declarations) {
+				when (vDeclaration) {
+					is IrAnonymousInitializer -> mCellVariables += mImporter.captures.cellVariables(vDeclaration)
+					is IrProperty -> vDeclaration.backingField?.initializer?.let { mCellVariables += mImporter.captures.cellVariables(it) }
+					else -> {}
+				}
+			}
+		}
 		for (vBinding in mBindings) {
 			val vWeakType = vBinding.field.weakType
 			val vLocal = KLocal(freshName("captured"), vWeakType ?: vBinding.field.type)
@@ -1206,7 +1217,15 @@ internal class BodyBuilder(
 			// It never gives a value (an endless `loop { }`, a call that throws): nothing is returned after it.
 			discard(lowerRhs(inValue))
 		} else {
-			mBlock += KReturn(coerce(lowerRhs(inValue), mFunction.returnType))
+			val vValue = lowerRhs(inValue)
+			// A call of a function without a result, returned where an object is (a `suspend` reference adapted to
+			// `suspend () -> Unit`): the call, then the Unit object.
+			if (vValue === KUnitValue || vValue.type == KUnitType) {
+				discard(vValue)
+				mBlock += KReturn(coerce(unitObject(), mFunction.returnType))
+			} else {
+				mBlock += KReturn(coerce(vValue, mFunction.returnType))
+			}
 		}
 	}
 
@@ -2060,10 +2079,21 @@ internal class BodyBuilder(
 		val vLength = checkedLength(spill(lowerPure(vSize)))
 		val vArray = newTemp(inType)
 		mBlock += KLet(vArray, KArrayNew(vLength, inType))
-		if (vInit != null) {
-			val vLambda = vInit as? IrFunctionExpression ?: return fail(vInit, "array initializer that is not a lambda")
+		if (vInit is IrFunctionExpression) {
 			countedLoop(vLength) { vIndex ->
-				val vValue = inlineLambda(vLambda, listOf(vIndex), inType.element)
+				val vValue = inlineLambda(vInit, listOf(vIndex), inType.element)
+				mBlock += KIndexSet(KRead(vArray), vIndex, coerce(vValue, inType.element))
+			}
+		} else if (vInit != null) {
+			// Any other function value (`CharArray(n, text::get)`): its `invoke` for each index, as a call of a `(Int) -> T` does.
+			val vFunction = spill(coerce(lowerPure(vInit), KObjType))
+			val vInvoke = mImporter.mBuiltIns.functionN(1).declarations.filterIsInstance<IrSimpleFunction>().firstOrNull { it.name.asString() == "invoke" }
+				?: return fail(vInit, "array initializer")
+			val vDispatcher = mImporter.dispatcherFor(vInvoke, mImporter.substFor(vInvoke, listOf(mImporter.mBuiltIns.intType, vInit.type.let { closed(it) }.let { vType ->
+				(vType as? IrSimpleType)?.arguments?.lastOrNull()?.typeOrNull ?: mImporter.mBuiltIns.anyNType
+			}), emptyList())) ?: return fail(vInit, "array initializer")
+			countedLoop(vLength) { vIndex ->
+				val vValue = spill(KCall(vDispatcher, listOf(vFunction, coerce(vIndex, vDispatcher.params[1].type))))
 				mBlock += KIndexSet(KRead(vArray), vIndex, coerce(vValue, inType.element))
 			}
 		}
@@ -2865,7 +2895,9 @@ internal class BodyBuilder(
 		// `get()` of a property reference (`::top`, `data::name`, `String::length`) reads it as its `invoke` does:
 		// a reference is the function that reads the property (what `val x by ::top` calls).
 		val vReflected = (vCallee.parent as? IrClass)?.kotlinFqName?.asString()
-		if (vCallee.name.asString() == "get" && vReflected != null && (vReflected.startsWith("kotlin.reflect.KProperty") || vReflected.startsWith("kotlin.reflect.KMutableProperty"))) {
+		// `get()` of a property reference, and calling it as a function (`(::top)()`): the `invoke` of the function type it is.
+		if ((vCallee.name.asString() == "get" || vCallee.name.asString() == "invoke") && vReflected != null &&
+			(vReflected.startsWith("kotlin.reflect.KProperty") || vReflected.startsWith("kotlin.reflect.KMutableProperty"))) {
 			val vFunctionType = generateSequence(listOf(vCallee.parentAsClass)) { vLevel -> vLevel.flatMap { vClass -> vClass.superTypes.mapNotNull { it.classOrNull?.owner } }.takeIf { it.isNotEmpty() } }
 				.flatten().flatMap { it.superTypes }.firstOrNull { isFunctionType(it) }?.classOrNull?.owner
 			vFunctionType?.declarations?.filterIsInstance<IrSimpleFunction>()?.firstOrNull { it.name.asString() == "invoke" }?.let { vCallee = it }
@@ -3233,7 +3265,7 @@ internal class BodyBuilder(
 		val vMethod = vInterface.declarations.filterIsInstance<IrSimpleFunction>().singleOrNull { it.modality == org.jetbrains.kotlin.descriptors.Modality.ABSTRACT }
 			?: return fail(inConversion, vWhat)
 		val vSubst = classParameters(vInterface).map { it.symbol }.zip(mImporter.argumentsOf(vType)).toMap()
-		val vParameters = vMethod.parameters.filter { it.kind == IrParameterKind.Regular }.map { mImporter.close(it.type, vSubst) }
+		val vParameters = vMethod.parameters.filter { it.kind == IrParameterKind.Regular || it.kind == IrParameterKind.ExtensionReceiver }.map { mImporter.close(it.type, vSubst) }
 		val vReturn = mImporter.close(vMethod.returnType, vSubst)
 		// A suspend member (`fun interface Print { suspend fun print(...) }`) takes the continuation last and returns its result
 		// or COROUTINE_SUSPENDED, as every suspend function here; the function value is then a suspend one, a FunctionN of

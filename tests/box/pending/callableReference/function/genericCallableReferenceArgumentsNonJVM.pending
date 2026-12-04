@@ -1,0 +1,1 @@
+The JVM front end, which ktc2 runs, infers a reified type parameter as Comparable<*> & java.io.Serializable (String and Int implement Serializable on the JVM) and refuses it; Kotlin/Native has no Serializable there and accepts it (DONT_TARGET_EXACT_BACKEND: JVM). Passes once ktc2's front end sees no java.io.Serializable among the supertypes of the library's classes.

@@ -511,6 +511,10 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
   arrays know their type and refuse every such cast).
+- **A property reference** (`::top`, `Class::property`) is a `Reference0` or `Reference1` (`MutableReference0`/`1` for
+  a `var`) of the platform layer: a `KProperty0`/`KProperty1` (`KMutableProperty0`/`1`) that reads and writes through the
+  functions it holds and knows its name; the rest of `KProperty` (its type, its getter object, its annotations) fails,
+  as there is no reflection. Calling it (`(::top)()`) and `get()` are its function type's `invoke`.
 - **A class as a value** (`Name::class`, `x::class`) is a `ClassReference` of its name; one of an
   interface knows it is one (`interfaceReference`), which kotlinx.serialization asks (`isInterface`, an
   edit of its `Platform.kt`) to give an interface a `PolymorphicSerializer` at run time, where Kotlin/Native's

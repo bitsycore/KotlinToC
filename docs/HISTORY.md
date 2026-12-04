@@ -1252,6 +1252,13 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   `value as UByteArray`), in a branch such a copy never takes; protobuf's call of `MapEntrySerializer`, ambiguous with
   the core's internal class of that name since the libraries are compiled together (an edit names the builtin); and
   protobuf's decoder holds its element marker as the JSON decoder does (a declared cycle).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `callableReference` (244; one pending: the JVM's front end infers a
+  reified type with `java.io.Serializable`, which Native does not have). They found: an array made with a function
+  reference (`CharArray(n, text::get)`); a `fun interface` whose method has a receiver, made from a reference (its
+  `invoke` was called without the receiver: `AbstractMethodError`); a property reference called as a function
+  (`(::top)()`) and tested as `KProperty`/`KMutableProperty` (its objects implement those interfaces now); a reference
+  adapted to `suspend () -> Unit` whose function returns nothing (C returned `void` as an object); and a `var` of an
+  `init` block or a property initializer changed by a lambda (not seen as a captured variable).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

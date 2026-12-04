@@ -742,20 +742,65 @@ to `invoke`), knows the property's name (`name` is lowered to [referenceName]), 
 function that writes it (`set` is lowered to [mutableReferenceSet0] and [mutableReferenceSet1]).
 */
 
-public open class Reference0<V>(public val name: String, private val getter: () -> V) : () -> V {
-	override fun invoke(): V = getter()
+/**
+ * What a property reference (`Reference0`, `Reference1` and their mutable forms) is besides its getter and setter: the
+ * members of `KCallable` and `KProperty`, for which there is no reflection here. Reading or writing it works; asking
+ * for its type, its parameters or its annotations fails.
+ */
+public abstract class ReferenceMembers(public open val name: String) {
+	protected fun unavailable(): Nothing = throw UnsupportedOperationException("Reflection is not available: property '$name'")
+
+	public val annotations: List<Annotation> get() = unavailable()
+	public val parameters: List<kotlin.reflect.KParameter> get() = unavailable()
+	public val returnType: kotlin.reflect.KType get() = unavailable()
+	public val typeParameters: List<kotlin.reflect.KTypeParameter> get() = unavailable()
+	public val visibility: kotlin.reflect.KVisibility? get() = unavailable()
+	public val isFinal: Boolean get() = unavailable()
+	public val isOpen: Boolean get() = unavailable()
+	public val isAbstract: Boolean get() = unavailable()
+	public val isSuspend: Boolean get() = unavailable()
+	@OptIn(kotlin.reflect.ExperimentalCompanionExtensions::class)
+	public val companionExtensionClass: kotlin.reflect.KClass<*>? get() = unavailable()
+	public val container: kotlin.reflect.KDeclarationContainer? get() = unavailable()
+	public val isLateinit: Boolean get() = unavailable()
+	public val isConst: Boolean get() = unavailable()
+
+	public fun callBy(args: Map<kotlin.reflect.KParameter, Any?>): Nothing = unavailable()
+
+	override fun toString(): String = "property $name"
 }
 
-public open class Reference1<T, V>(public val name: String, private val getter: (T) -> V) : (T) -> V {
-	override fun invoke(receiver: T): V = getter(receiver)
+/** `::top` or `object::property`: a `KProperty0`, read through [mGetter]. */
+public open class Reference0<V>(name: String, private val mGetter: () -> V) : ReferenceMembers(name), kotlin.reflect.KProperty0<V> {
+	override val name: String get() = super.name
+	override fun get(): V = mGetter()
+	override fun invoke(): V = mGetter()
+	override fun getDelegate(): Any? = unavailable()
+	override val getter: kotlin.reflect.KProperty0.Getter<V> get() = unavailable()
+	override fun call(vararg args: Any?): V = mGetter()
 }
 
-public class MutableReference0<V>(name: String, getter: () -> V, private val setter: (V) -> Unit) : Reference0<V>(name, getter) {
-	public fun set(value: V): Unit = setter(value)
+/** `Class::property`: a `KProperty1`, read on the receiver given through [mGetter]. */
+public open class Reference1<T, V>(name: String, private val mGetter: (T) -> V) : ReferenceMembers(name), kotlin.reflect.KProperty1<T, V> {
+	override val name: String get() = super.name
+	override fun get(receiver: T): V = mGetter(receiver)
+	override fun invoke(receiver: T): V = mGetter(receiver)
+	override fun getDelegate(receiver: T): Any? = unavailable()
+	override val getter: kotlin.reflect.KProperty1.Getter<T, V> get() = unavailable()
+	@Suppress("UNCHECKED_CAST")
+	override fun call(vararg args: Any?): V = mGetter(args[0] as T)
 }
 
-public class MutableReference1<T, V>(name: String, getter: (T) -> V, private val setter: (T, V) -> Unit) : Reference1<T, V>(name, getter) {
-	public fun set(receiver: T, value: V): Unit = setter(receiver, value)
+/** A reference to a `var`: a `KMutableProperty0`, written through [mSetter]. */
+public class MutableReference0<V>(name: String, getter: () -> V, private val mSetter: (V) -> Unit) : Reference0<V>(name, getter), kotlin.reflect.KMutableProperty0<V> {
+	override fun set(value: V): Unit = mSetter(value)
+	override val setter: kotlin.reflect.KMutableProperty0.Setter<V> get() = unavailable()
+}
+
+/** A reference to a `var` of a class: a `KMutableProperty1`, written on the receiver through [mSetter]. */
+public class MutableReference1<T, V>(name: String, getter: (T) -> V, private val mSetter: (T, V) -> Unit) : Reference1<T, V>(name, getter), kotlin.reflect.KMutableProperty1<T, V> {
+	override fun set(receiver: T, value: V): Unit = mSetter(receiver, value)
+	override val setter: kotlin.reflect.KMutableProperty1.Setter<T, V> get() = unavailable()
 }
 
 public fun <V> reference0(name: String, getter: () -> V): Any = Reference0(name, getter)

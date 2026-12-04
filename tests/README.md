@@ -255,8 +255,8 @@ intercepted continuation; and in a state machine, the release of a call's argume
 suspension when a declaration stood in front of the suspension point, so a coroutine resumed inside the call (a
 dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, the combined flows).
 
-Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`
-and `enum` are taken (657 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
+Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`,
+`enum`, `ranges`, `inlineClasses` and `callableReference` are taken (2,395 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. A test the compiler's own suite leaves out on the
 JVM (`// IGNORE_BACKEND: JVM`: what the JVM's front end refuses and Native accepts) is compiled in C only, decided by its
