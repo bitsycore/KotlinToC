@@ -1236,6 +1236,15 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   upper bound of a type parameter) passes: ktc2's front end leaves out the JVM's `FirUpperBoundsChecker`, as it left out
   the JVM's inline checks, and a box test the compiler's suite leaves out on the JVM runs in C only. The kotlinx
   libraries' own tests compared with their repositories: what is left is `PLAN.md` 2.1.
+- 2026-12-04, `PLAN.md` 2.1: of the kotlinx libraries' own tests, json-io's `IoTests`, json's `EscapeMarkersTest` and
+  `MultiWorkerJsonTest`, atomicfu's `SynchronizedTest`, kotlinx-datetime's `commonKotlin/test` (6) and `windows/test`,
+  kotlinx-io's `mingw/test`, and the 104 examples of kotlinx.serialization's guide that use JSON (a program,
+  `tests/integration/projects/kotlinx-serialization-guide`, made by `tools/make_serialization_guide.py`). They found:
+  serializing through an interface that is not `@Serializable` (`encodeToString<Project>(...)`) failed: Kotlin/Native's
+  library answers `isInterface()` with false, and gets the `PolymorphicSerializer` from the plugin at compile time,
+  which ktc2 does not run; a class reference now knows whether it names an interface (`interfaceReference`), and an
+  edit of the library's `Platform.kt` asks it. Datetime's `iterateOverAllTimezones` is skipped: this Windows has a
+  time zone newer than its table.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

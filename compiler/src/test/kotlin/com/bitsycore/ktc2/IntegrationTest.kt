@@ -252,6 +252,15 @@ abstract class IntegrationPart(private val mShard: Int) {
 	private val kNativeTestOptIns = listOf("kotlin.experimental.ExperimentalNativeApi", "kotlin.native.ObsoleteNativeApi",
 		"kotlin.native.concurrent.ObsoleteWorkersApi", "kotlinx.cinterop.ExperimentalForeignApi", "kotlin.ExperimentalStdlibApi")
 
+	/** The system the suite runs on, as `nativeTest-<system>` names it. */
+	private val kSystem: String = System.getProperty("os.name").lowercase().let {
+		when {
+			it.startsWith("windows") -> "windows"
+			it.startsWith("mac") -> "macos"
+			else -> "linux"
+		}
+	}
+
 	/** A box test the compiler's own suite does not run on the JVM. */
 	private val kIgnoredOnJvm = Regex("""(?m)^// IGNORE_BACKEND(_K2)?: .*\bJVM(_IR)?\b""")
 
@@ -446,7 +455,11 @@ abstract class IntegrationPart(private val mShard: Int) {
 				// `<Name>.pending` next to a file of a library's tests: it does not pass yet, for the reason written in it.
 				val (vTests, vHelpers) = split(vCommon) { beside(it, "pending").isFile } ?: continue
 				val vGroup = TestGroup("modules/$vModule/${vRoot.name}", vRoot, "lib-$vModule-${vRoot.name}", vTests, vHelpers)
-				vGroup.cExtra = sources("nativeTest") + sources("nativeCommonTest")
+				// `nativeTest-<system>` (`windows`, `linux`, `macos`, several joined by `-`): the tests of a library's source set of
+				// those systems (kotlinx-datetime's `windows/test`), compiled on them only, as `files.txt` lines of a system are.
+				val vSystemTests = vRoot.listFiles { vFile -> vFile.isDirectory && vFile.name.startsWith("nativeTest-") }
+					?.filter { kSystem in it.name.removePrefix("nativeTest-").split('-') }?.sortedBy { it.name }?.flatMap { sources(it.name) } ?: emptyList()
+				vGroup.cExtra = sources("nativeTest") + sources("nativeCommonTest") + vSystemTests
 				vGroup.jvmExtra = sources("jvmTest")
 				vGroups += vGroup
 			}
@@ -576,7 +589,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 		// The original of each file compiled, by its path as ktc2 writes it in tests.txt.
 		val vOriginals = (inGroup.tests + inGroup.helpers).associateBy { compiled(it).absoluteFile.normalize().invariantSeparatorsPath }
 		// What is left out: the tests each `.skip` names, and every test of a helper.
-		val vExcluded = inGroup.tests.flatMap { vFile -> skippedOf(vFile).map { "${compiled(vFile).invariantSeparatorsPath}::$it" } } +
+		val vExcluded = (inGroup.tests + inGroup.cExtra).flatMap { vFile -> skippedOf(vFile).map { "${compiled(vFile).invariantSeparatorsPath}::$it" } } +
 			inGroup.helpers.map { "${compiled(it).invariantSeparatorsPath}::*" }
 		// The original of a path of tests.txt: a file of a Native source set is compiled from ktc2's copy under `gen/native/`.
 		fun originalOf(inPath: String): File = vOriginals[inPath] ?: File(inPath.substringAfter("/gen/native/", inPath))

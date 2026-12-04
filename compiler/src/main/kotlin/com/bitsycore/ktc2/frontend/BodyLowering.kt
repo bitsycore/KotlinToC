@@ -3289,7 +3289,8 @@ internal class BodyBuilder(
 		// A class whose values are plain structs is, as an object, its box.
 		val vStruct = (kType(inType.makeNotNull()) as? KStructType)?.struct
 		return classObject(inElement, vStruct?.let { mImporter.boxFor(it).name }
-			?: vClass?.takeIf { !it.isInterface && it.fileOrNull != null }?.let { mImporter.classFor(it)?.name } ?: vClass?.kotlinFqName?.asString())
+			?: vClass?.takeIf { !it.isInterface && it.fileOrNull != null }?.let { mImporter.classFor(it)?.name } ?: vClass?.kotlinFqName?.asString(),
+			vStruct == null && vClass?.isInterface == true)
 	}
 
 	/**
@@ -3324,8 +3325,8 @@ internal class BodyBuilder(
 		return spill(KCall(vReference, listOf(coerce(vClassifier, vReference.params[0].type), KConst(vSimple.isMarkedNullable(), kBoolType), KRead(vArguments))))
 	}
 
-	private fun classObject(inElement: IrElement, inName: String?): KExpr {
-		val vFactory = mImporter.internalFunction("classReference")?.let { mImporter.functionFor(it) }
+	private fun classObject(inElement: IrElement, inName: String?, inInterface: Boolean = false): KExpr {
+		val vFactory = mImporter.internalFunction(if (inInterface) "interfaceReference" else "classReference")?.let { mImporter.functionFor(it) }
 		if (vFactory == null || inName == null) return fail(inElement, "class reference")
 		return spill(KCall(vFactory, listOf(KStringLit(inName))))
 	}

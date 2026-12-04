@@ -53,6 +53,10 @@ DWORD __stdcall GetLastError(void);
 DWORD __stdcall GetDynamicTimeZoneInformation(DYNAMIC_TIME_ZONE_INFORMATION* information);
 DWORD __stdcall FormatMessageW(DWORD flags, const void* source, DWORD messageId, DWORD languageId, WCHAR* buffer, DWORD size, void* arguments);
 void* __stdcall LocalFree(void* memory);
+/* Of its tests (windows/test): every zone of the registry in turn, and a time converted by one of them. */
+typedef int BOOL;
+DWORD __stdcall EnumDynamicTimeZoneInformation(DWORD index, DYNAMIC_TIME_ZONE_INFORMATION* information);
+BOOL __stdcall SystemTimeToTzSpecificLocalTimeEx(const DYNAMIC_TIME_ZONE_INFORMATION* information, const SYSTEMTIME* universal, SYSTEMTIME* local);
 
 /* Macros of <windows.h> that Kotlin/Native gives as values: the key, and FormatMessage as a pointer to its function. */
 typedef unsigned long long ULONG_PTR;

@@ -66,21 +66,19 @@ compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotli
 
 ### 2.1 The kotlinx libraries: what is left of their own tests (3 to 5 days)
 Compared with each library's repository at the pinned tag (2026-12-04; the JVM's, JS's, Wasm's and the build's tests
-left out): every `commonTest`, `concurrentTest` and native test is taken but these. In order:
-- [ ] kotlinx-serialization-json-io: `formats/json-io/commonTest/IoTests.kt` (the one test file of the bundled module).
-- [ ] kotlinx-serialization: `formats/json/commonTest/EscapeMarkersTest.kt`, `formats/json-tests/nativeTest/
-  MultiWorkerJsonTest.kt` (workers, which ktc2 has), and `guide/test` (5 files: the guide's examples checked).
-- [ ] atomicfu: `atomicfu/src/nativeTest/SynchronizedTest.kt` (left out for its workers, which ktc2 has now).
-- [ ] kotlinx-datetime: `core/commonKotlin/test` (6 files: its own time zone rules and ThreeTen's tests, on internals
-  Native has), and the tests of each system: `core/windows/test`, `core/linux/test`, `core/darwin/test`,
-  `core/tzdbOnFilesystem/test` (each run on its system only: a group of the system, as `files.txt` lines do).
-- [ ] kotlinx-io: `core/mingw/test` (Windows) and `core/apple/test`, `bytestring/apple/test` (Apple: `NSInputStream`
-  and the like, through Apple's bindings, which ktc2 makes from their headers).
-- [ ] kotlinx-coroutines: `kotlinx-coroutines-core/nativeOther/test` and `nativeDarwin/test` (the launcher of Native's
-  tests and the main dispatcher of Darwin).
-- [ ] The formats of kotlinx.serialization ktc2 does not bundle yet: `cbor` (16 test files), `protobuf` (34 and one
-  native), `properties` (2). Each a new bundled module (`modules/<name>/`, taken as it is, as `kotlinx-serialization`
-  is), with its tests. `hocon` is the JVM's only.
+left out): every `commonTest`, `concurrentTest` and native test is taken, and kotlinx.serialization's guide (its 104
+examples that use JSON, `tests/integration/projects/kotlinx-serialization-guide`), but these. In order:
+- [ ] The formats of kotlinx.serialization ktc2 does not bundle yet: `cbor` (16 test files), `protobuf` (34, and one
+  native), `properties` (2), each a new bundled module (`modules/kotlinx-serialization-<format>/`, taken as it is, as
+  `kotlinx-serialization` is) with its tests; then the 11 examples of the guide that use them
+  (`tools/make_serialization_guide.py` leaves them out). `hocon` is the JVM's only.
+- [ ] The tests of one system, on that system (`nativeTest-<system>` next to a library's `commonTest`, compiled there
+  only): kotlinx-datetime's `core/linux/test`, `core/darwin/test` and `core/tzdbOnFilesystem/test` (Linux and the Mac),
+  kotlinx-io's `core/apple/test` and `bytestring/apple/test` (the Mac: `NSInputStream`, through Apple's bindings), and
+  kotlinx-coroutines' `nativeDarwin/test` (the main dispatcher of Darwin). On Windows they are taken
+  (`core/windows/test` of datetime, `core/mingw/test` of io).
+- Not to take: kotlinx-coroutines' `nativeOther/test/Launcher.kt` (Native's entry point that runs tests on a worker,
+  through its internal test API, not a test), the build's and integration's tests of each repository.
 
 ### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
 5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several

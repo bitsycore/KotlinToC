@@ -1,0 +1,1 @@
+iterateOverAllTimezones: this Windows has a time zone newer than the table of kotlinx-datetime 0.8.0 (Alberta Standard Time), which the test asserts is impossible: it fails so on Kotlin/Native too. Take it again with a datetime version whose table has it.

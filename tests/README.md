@@ -260,7 +260,14 @@ and `enum` are taken (657 files; `PLAN.md` 2.6 lists the next). A file of a fold
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. A test the compiler's own suite leaves out on the
 JVM (`// IGNORE_BACKEND: JVM`: what the JVM's front end refuses and Native accepts) is compiled in C only, decided by its
-own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its group). `basics/*.skip` names the unchecked casts that
+own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its group).
+
+A library's tests of one system go in `nativeTest-<system>` next to its `commonTest` (`windows`, `linux`, `macos`,
+several joined by `-`): compiled in C only, and only on those systems, decided by their own assertions
+(kotlinx-datetime's `nativeTest-windows`, from its `core/windows/test`). A `.skip` next to such a file is read as next
+to any other. `tests/integration/projects/kotlinx-serialization-guide` runs the examples of kotlinx.serialization's
+guide in turn (`tools/make_serialization_guide.py` makes it from the repository's `guide/example`: the ones that use
+a format ktc2 does not bundle, or the JDK, are left out, each named in its `module.ktc2.toml`). `basics/*.skip` names the unchecked casts that
 differ (`PLAN.md` 2.6).
 
 To take in more: `git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin

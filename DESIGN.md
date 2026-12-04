@@ -511,6 +511,10 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
   arrays know their type and refuse every such cast).
+- **A class as a value** (`Name::class`, `x::class`) is a `ClassReference` of its name; one of an
+  interface knows it is one (`interfaceReference`), which kotlinx.serialization asks (`isInterface`, an
+  edit of its `Platform.kt`) to give an interface a `PolymorphicSerializer` at run time, where Kotlin/Native's
+  plugin gives it at compile time.
 - **A lambda that captures nothing** is one object, a static of its closure class, as on
   Kotlin/Native and the JVM: the same each time it is met, with nothing allocated.
 - **Captured values reached through nesting**: a local class captures the local functions it

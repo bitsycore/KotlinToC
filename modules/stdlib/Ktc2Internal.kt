@@ -623,6 +623,10 @@ public external fun className(value: Any): String
  * `KClass` offers fails.
  */
 public class ClassReference(private val mName: String) : kotlin.reflect.KClass<Any> {
+	/** True when it names an interface (`interfaceReference`): what kotlinx.serialization asks of a class (`isInterface`). */
+	public var isInterfaceClass: Boolean = false
+		private set
+
 	private fun unavailable(): Nothing = throw UnsupportedOperationException("Reflection is not available: class '$mName'")
 
 	// An object expression has no name: null, as on Kotlin/Native (the JVM's names it after its place).
@@ -651,6 +655,10 @@ public class ClassReference(private val mName: String) : kotlin.reflect.KClass<A
 	/** For a class: an object of it or of a class under it. Of an interface nothing is known here: false. */
 	override fun isInstance(value: Any?): Boolean = value != null && classIsInstance(value, mName)
 
+	internal fun markInterface() {
+		isInterfaceClass = true
+	}
+
 	override fun equals(other: Any?): Boolean = other is ClassReference && other.mName == mName
 
 	override fun hashCode(): Int = mName.hashCode()
@@ -660,6 +668,9 @@ public class ClassReference(private val mName: String) : kotlin.reflect.KClass<A
 
 /** `Name::class`. */
 public fun classReference(name: String): Any = ClassReference(name)
+
+/** `Name::class` of an interface: a class reference that knows it names one. */
+public fun interfaceReference(name: String): Any = ClassReference(name).also { it.markInterface() }
 
 /** `x::class` for an object. */
 public fun classOf(value: Any): Any = ClassReference(className(value))

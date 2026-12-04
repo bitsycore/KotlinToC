@@ -3,7 +3,8 @@ version  = "1.13.0"
 upstream = ["core = org.jetbrains.kotlinx:kotlinx-serialization-core", "json = org.jetbrains.kotlinx:kotlinx-serialization-json"]
 jvm      = ["org.jetbrains.kotlinx:kotlinx-serialization-core-jvm", "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm"]
 files    = ["Ktc2Serialization.kt", "commonMain/Ktc2Reap.common.kt"]
-edits    = ["core/commonMain/kotlinx/serialization/internal/PluginGeneratedSerialDescriptor.kt = PluginGeneratedSerialDescriptor.kt.edit"]
+edits    = ["core/commonMain/kotlinx/serialization/internal/PluginGeneratedSerialDescriptor.kt = PluginGeneratedSerialDescriptor.kt.edit",
+            "core/nativeMain/kotlinx/serialization/internal/Platform.kt = Platform.kt.edit"]
 # The encoders of one call share an array that the call holds.
 weak     = ["kotlinx.serialization.json.internal.StreamingJsonEncoder.modeReuseCache"]
 # A JsonElementMarker's ElementMarker reads through a reference bound to that JsonElementMarker (its readIfAbsent): the

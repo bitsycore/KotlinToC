@@ -1,0 +1,5 @@
+replace: internal actual fun <T: Any> KClass<T>.isInterface(): Boolean = false // we do not know, but also PolymorphicSerializer is never returned on Native for interfaces
+// ktc2: a class reference knows whether it names an interface. Kotlin/Native answers false here, and gets a
+// PolymorphicSerializer for an interface from the serialization plugin, which picks it at compile time
+// (`serializer<Project>()` with an interface `Project`); in ktc2 that choice is made here, at run time.
+internal actual fun <T: Any> KClass<T>.isInterface(): Boolean = (this as? ktc2.internal.ClassReference)?.isInterfaceClass == true
