@@ -1638,8 +1638,9 @@ internal class BodyBuilder(
 				when {
 					it === KUnitValue && vTo is KRefType -> coerce(it, KObjType)
 					it.type is KStructType && it.type != vTo && vTo !is KRefType -> spill(coerce(it, KObjType))
-					// A number, or one that may be null, cast to a type of objects: its box.
-					(it.type is KPrimType || it.type is KOptType) && vTo is KRefType -> spill(coerce(it, KObjType))
+					// A number, or one that may be null, cast to a type of objects, or to a value class it is not (`value as
+					// UByteArray` where `value: T` is a number here): its box, which the test of the type then refuses.
+					(it.type is KPrimType || it.type is KOptType) && (vTo is KRefType || vTo is KStructType) -> spill(coerce(it, KObjType))
 					else -> it
 				}
 			}
@@ -1672,6 +1673,11 @@ internal class BodyBuilder(
 				val vTest = instanceTest(inExpression, vValue, inExpression.typeOperand)
 				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())
 				KUnitValue
+			} else if (vValue.type is KRefType && (vTo is KPrimType || vTo is KOptType) &&
+				inExpression.typeOperand.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
+				// An object cast to a type parameter that is a number here (`bytes as T` in a branch that a `T` of numbers
+				// never takes): it holds only as that number's box, which the unboxing checks.
+				coerce(coerce(vValue, KObjType), vTo)
 			} else if (vValue.type !is KRefType || vTo !is KRefType) {
 				fail(inExpression, "cast to '${inExpression.typeOperand.render()}'")
 			} else {
@@ -2071,8 +2077,7 @@ internal class BodyBuilder(
 		val vWrapper = (vDeclared as? KStructType)?.struct?.takeIf { it.fields.size == 1 && it.fields[0].type is KArrayType }
 		val vType = (vWrapper?.fields?.get(0)?.type ?: vDeclared) as? KArrayType ?: return fail(inVararg, "vararg of type '${inVararg.type.render()}'")
 		if (inVararg.elements.any { it !is IrExpression }) {
-			if (vWrapper != null) return fail(inVararg, "spread (*) in a vararg of an unsigned type")
-			return lowerSpreadVararg(inVararg, vType)
+			return lowerSpreadVararg(inVararg, vType, vWrapper)
 		}
 		if (vWrapper != null) {
 			val vElement = (vType.element as? KPrimType)?.prim ?: return fail(inVararg, "vararg of type '${inVararg.type.render()}'")
@@ -2105,10 +2110,22 @@ internal class BodyBuilder(
 		return KArrayNew(KConst(0, kIntType), inType)
 	}
 
-	/** `f(1, *more, 2)`: a new array with the single elements and the elements of each spread array, in order. */
-	private fun lowerSpreadVararg(inVararg: IrVararg, inType: KArrayType): KExpr {
+	/**
+	 * `f(1, *more, 2)`: a new array with the single elements and the elements of each spread array, in order. With
+	 * [inWrapper], a vararg of an unsigned type (`ulongArrayOf(*a, *b)`): each spread array is the class around a signed
+	 * array, read through it, and the result is wrapped in it too.
+	 */
+	private fun lowerSpreadVararg(inVararg: IrVararg, inType: KArrayType, inWrapper: KStruct? = null): KExpr {
 		val vExpressions = inVararg.elements.map { if (it is IrSpreadElement) it.expression else it as IrExpression }
-		val vValues = lowerOperands(vExpressions).map { spill(it) }
+		val vUnsigned = (inType.element as? KPrimType)?.prim
+		val vValues = lowerOperands(vExpressions).mapIndexed { vIndex, vValue ->
+			when {
+				inWrapper == null -> spill(vValue)
+				inVararg.elements[vIndex] is IrSpreadElement -> spill(KFieldRead(spill(vValue), inWrapper.fields[0]))
+				vUnsigned != null -> spill(convert(vValue, vUnsigned))
+				else -> spill(vValue)
+			}
+		}
 		var vTotal: KExpr = KConst(inVararg.elements.count { it !is IrSpreadElement }, kIntType)
 		inVararg.elements.forEachIndexed { vIndex, vElement ->
 			if (vElement is IrSpreadElement) vTotal = KBinary(KBinaryOp.ADD, vTotal, arrayLength(vValues[vIndex]), KPrim.INT, kIntType)
@@ -2135,7 +2152,7 @@ internal class BodyBuilder(
 				advance(KConst(1, kIntType))
 			}
 		}
-		return KRead(vArray)
+		return inWrapper?.let { KStructNew(it, listOf(KRead(vArray))) } ?: KRead(vArray)
 	}
 
 	/** Members of `Array` and the primitive arrays. */

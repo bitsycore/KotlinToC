@@ -1,17 +1,6 @@
 # The examples of kotlinx.serialization's guide (guide/example of its repository at v1.13.0, Apache 2.0), taken as they
 # are, run in turn by Main.kt and compared with the same program on the JVM, there on the library's JVM jars: what the
 # guide's own tests (guide/test) check. Left out:
-#   example-formats-01.kt: a format ktc2 does not bundle yet
-#   example-formats-02.kt: a format ktc2 does not bundle yet
-#   example-formats-03.kt: a format ktc2 does not bundle yet
-#   example-formats-04.kt: a format ktc2 does not bundle yet
-#   example-formats-05.kt: a format ktc2 does not bundle yet
-#   example-formats-06.kt: a format ktc2 does not bundle yet
-#   example-formats-07.kt: a format ktc2 does not bundle yet
-#   example-formats-08.kt: a format ktc2 does not bundle yet
-#   example-formats-09.kt: a format ktc2 does not bundle yet
-#   example-formats-10.kt: a format ktc2 does not bundle yet
-#   example-formats-11.kt: a format ktc2 does not bundle yet
 #   example-formats-17.kt: the JDK
 #   example-formats-18.kt: the JDK
 #   example-json-17.kt: the JDK
@@ -27,4 +16,4 @@
 #   example-serializer-22.kt: the JDK
 name         = "kotlinx-serialization-guide"
 executable   = "kotlinx-serialization-guide"
-dependencies = ["kotlinx-serialization"]
+dependencies = ["kotlinx-serialization", "kotlinx-serialization-cbor", "kotlinx-serialization-protobuf", "kotlinx-serialization-properties"]

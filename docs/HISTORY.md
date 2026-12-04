@@ -1245,6 +1245,13 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   which ktc2 does not run; a class reference now knows whether it names an interface (`interfaceReference`), and an
   edit of the library's `Platform.kt` asks it. Datetime's `iterateOverAllTimezones` is skipped: this Windows has a
   time zone newer than its table.
+- 2026-12-04, `PLAN.md` 2.1: kotlinx.serialization's formats bundled (`kotlinx-serialization-cbor`, `-protobuf`,
+  `-properties`, 1.13.0, taken as they are) with their own tests (53 files) and the 11 examples of the guide that use
+  them. They found: a spread of unsigned arrays into a vararg (`ulongArrayOf(*a, *b)`); an object or a number cast to a
+  type parameter or a value class it cannot be in that copy of the code (`bytes as T` where `T` is a number,
+  `value as UByteArray`), in a branch such a copy never takes; protobuf's call of `MapEntrySerializer`, ambiguous with
+  the core's internal class of that name since the libraries are compiled together (an edit names the builtin); and
+  protobuf's decoder holds its element marker as the JSON decoder does (a declared cycle).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

@@ -1,0 +1,11 @@
+# kotlinx.serialization's format of Protocol Buffers, taken as it is from its sources jar.
+name         = "kotlinx-serialization-protobuf"
+version      = "1.13.0"
+upstream     = [". = org.jetbrains.kotlinx:kotlinx-serialization-protobuf"]
+jvm          = ["org.jetbrains.kotlinx:kotlinx-serialization-protobuf-jvm"]
+dependencies = ["kotlinx-serialization"]
+optIn        = ["kotlinx.serialization.InternalSerializationApi", "kotlinx.serialization.ExperimentalSerializationApi", "kotlinx.serialization.SealedSerializationApi", "kotlinx.serialization.internal.CoreFriendModuleApi", "kotlin.ExperimentalUnsignedTypes"]
+edits        = ["commonMain/kotlinx/serialization/protobuf/internal/ProtobufEncoding.kt = ProtobufEncoding.kt.edit"]
+# A ProtobufDecoder's ElementMarker reads through a reference bound to that decoder (its readIfAbsent): the three go
+# together, when the decoder is done with them, as kotlinx.serialization's JsonElementMarker does.
+cycles       = ["kotlinx.serialization.protobuf.internal.ProtobufDecoder.elementMarker -> kotlinx.serialization.internal.ElementMarker.readIfAbsent -> lambda.bound0"]

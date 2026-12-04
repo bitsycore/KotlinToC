@@ -45,6 +45,17 @@ fun main() {
 	run("exampleClasses14") { example.exampleClasses14.main() }
 	run("exampleClasses15") { example.exampleClasses15.main() }
 	run("exampleClasses16") { example.exampleClasses16.main() }
+	run("exampleFormats01") { example.exampleFormats01.main() }
+	run("exampleFormats02") { example.exampleFormats02.main() }
+	run("exampleFormats03") { example.exampleFormats03.main() }
+	run("exampleFormats04") { example.exampleFormats04.main() }
+	run("exampleFormats05") { example.exampleFormats05.main() }
+	run("exampleFormats06") { example.exampleFormats06.main() }
+	run("exampleFormats07") { example.exampleFormats07.main() }
+	run("exampleFormats08") { example.exampleFormats08.main() }
+	run("exampleFormats09") { example.exampleFormats09.main() }
+	run("exampleFormats10") { example.exampleFormats10.main() }
+	run("exampleFormats11") { example.exampleFormats11.main() }
 	run("exampleFormats12") { example.exampleFormats12.main() }
 	run("exampleFormats13") { example.exampleFormats13.main() }
 	run("exampleFormats14") { example.exampleFormats14.main() }

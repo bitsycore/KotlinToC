@@ -1,0 +1,3 @@
+replace:         val mapEntrySerial = MapEntrySerializer(casted.keySerializer, casted.valueSerializer)
+        // ktc2: the libraries are compiled together, so kotlinx.serialization's internal class of this name is seen too.
+        val mapEntrySerial = kotlinx.serialization.builtins.MapEntrySerializer(casted.keySerializer, casted.valueSerializer)

@@ -264,7 +264,9 @@ own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its group).
 
 A library's tests of one system go in `nativeTest-<system>` next to its `commonTest` (`windows`, `linux`, `macos`,
 several joined by `-`): compiled in C only, and only on those systems, decided by their own assertions
-(kotlinx-datetime's `nativeTest-windows`, from its `core/windows/test`). A `.skip` next to such a file is read as next
+(kotlinx-datetime's `nativeTest-windows`, from its `core/windows/test`). kotlinx.serialization's formats have their
+tests in `tests/modules/kotlinx-serialization-cbor/cbor`, `-protobuf/protobuf` (with its `nativeTest` and `jvmTest`
+answers of `currentPlatform`) and `-properties/properties`, from `formats/<format>` of the repository at v1.13.0. A `.skip` next to such a file is read as next
 to any other. `tests/integration/projects/kotlinx-serialization-guide` runs the examples of kotlinx.serialization's
 guide in turn (`tools/make_serialization_guide.py` makes it from the repository's `guide/example`: the ones that use
 a format ktc2 does not bundle, or the JDK, are left out, each named in its `module.ktc2.toml`). `basics/*.skip` names the unchecked casts that

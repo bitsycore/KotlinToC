@@ -1,0 +1,7 @@
+# kotlinx.serialization's format of maps of properties, taken as it is from its sources jar.
+name         = "kotlinx-serialization-properties"
+version      = "1.13.0"
+upstream     = [". = org.jetbrains.kotlinx:kotlinx-serialization-properties"]
+jvm          = ["org.jetbrains.kotlinx:kotlinx-serialization-properties-jvm"]
+dependencies = ["kotlinx-serialization"]
+optIn        = ["kotlinx.serialization.InternalSerializationApi", "kotlinx.serialization.ExperimentalSerializationApi", "kotlinx.serialization.SealedSerializationApi", "kotlinx.serialization.internal.CoreFriendModuleApi", "kotlin.ExperimentalUnsignedTypes"]

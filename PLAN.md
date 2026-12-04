@@ -50,7 +50,8 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
   ktc2's own tests), `stdlib` (180 files of the standard library's tests and 17 of Kotlin/Native's runtime tests),
   `box` (2,576 of the Kotlin compiler's box tests: the coroutines' 425 and 2,151 more, `inlineClasses` the last folder taken) and `modules` (557 files of the
   bundled libraries' own tests). No `.pending`; the `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
-- **The libraries**: kotlinx.coroutines (with -test), kotlinx.serialization (with JSON and json-io), kotlinx-io,
+- **The libraries**: kotlinx.coroutines (with -test), kotlinx.serialization (with JSON, json-io, CBOR, Protocol
+  Buffers and properties), kotlinx-io,
   kotlinx-datetime, kotlinx.collections.immutable and atomicfu are bundled as they are and pass their own tests in C
   and on the JVM, with no leak.
 - **Speed** (2026-11-17, a Mac): fastest of ktc2, Kotlin/Native and the JVM on 9 of 10 benchmarks, 1.2 to 4.2 times
@@ -66,12 +67,9 @@ compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotli
 
 ### 2.1 The kotlinx libraries: what is left of their own tests (3 to 5 days)
 Compared with each library's repository at the pinned tag (2026-12-04; the JVM's, JS's, Wasm's and the build's tests
-left out): every `commonTest`, `concurrentTest` and native test is taken, and kotlinx.serialization's guide (its 104
-examples that use JSON, `tests/integration/projects/kotlinx-serialization-guide`), but these. In order:
-- [ ] The formats of kotlinx.serialization ktc2 does not bundle yet: `cbor` (16 test files), `protobuf` (34, and one
-  native), `properties` (2), each a new bundled module (`modules/kotlinx-serialization-<format>/`, taken as it is, as
-  `kotlinx-serialization` is) with its tests; then the 11 examples of the guide that use them
-  (`tools/make_serialization_guide.py` leaves them out). `hocon` is the JVM's only.
+left out): every `commonTest`, `concurrentTest` and native test is taken, with kotlinx.serialization's formats
+(`cbor`, `protobuf`, `properties`, bundled since 2026-12-04) and its guide (115 examples; the 13 that use the JDK left
+out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 - [ ] The tests of one system, on that system (`nativeTest-<system>` next to a library's `commonTest`, compiled there
   only): kotlinx-datetime's `core/linux/test`, `core/darwin/test` and `core/tzdbOnFilesystem/test` (Linux and the Mac),
   kotlinx-io's `core/apple/test` and `bytestring/apple/test` (the Mac: `NSInputStream`, through Apple's bindings), and

@@ -13,8 +13,8 @@ vTaken, vLeft = [], []
 for vFile in sorted(vSource.glob("example-*.kt")):
 	vText = vFile.read_text(encoding="utf-8")
 	vWhy = None
-	if re.search(r"(?m)^import kotlinx\.serialization\.(protobuf|cbor|properties|hocon)", vText):
-		vWhy = "a format ktc2 does not bundle yet"
+	if re.search(r"(?m)^import kotlinx\.serialization\.hocon", vText):
+		vWhy = "HOCON, a format of the JVM only"
 	elif re.search(r"(?m)^import java\.", vText) or re.search(r"\bjavaClass\b", vText):
 		vWhy = "the JDK"
 	if vWhy:
@@ -55,6 +55,6 @@ for vName, vWhy in vLeft:
 	vToml.append(f"#   {vName}: {vWhy}")
 vToml += ['name         = "kotlinx-serialization-guide"',
 	'executable   = "kotlinx-serialization-guide"',
-	'dependencies = ["kotlinx-serialization"]']
+	'dependencies = ["kotlinx-serialization", "kotlinx-serialization-cbor", "kotlinx-serialization-protobuf", "kotlinx-serialization-properties"]']
 (vTarget / "module.ktc2.toml").write_text("\n".join(vToml) + "\n", encoding="utf-8")
 print("taken", len(vTaken), "left", len(vLeft))

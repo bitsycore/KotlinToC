@@ -1,0 +1,7 @@
+# kotlinx.serialization's format of CBOR (RFC 8949), taken as it is from its sources jar.
+name         = "kotlinx-serialization-cbor"
+version      = "1.13.0"
+upstream     = [". = org.jetbrains.kotlinx:kotlinx-serialization-cbor"]
+jvm          = ["org.jetbrains.kotlinx:kotlinx-serialization-cbor-jvm"]
+dependencies = ["kotlinx-serialization"]
+optIn        = ["kotlinx.serialization.InternalSerializationApi", "kotlinx.serialization.ExperimentalSerializationApi", "kotlinx.serialization.SealedSerializationApi", "kotlinx.serialization.internal.CoreFriendModuleApi", "kotlin.ExperimentalUnsignedTypes"]
