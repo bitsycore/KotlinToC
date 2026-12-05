@@ -501,6 +501,14 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   `break` that leaves a `try` with a `finally` runs a copy of the `finally` where it jumps; that copy
   is a region marked `escapesFrom` the `try`'s, written in place, from which an exception goes to the
   handler around that `try`, past the ones whose `finally` blocks have run already.
+- **Special bridges**: a collection's member that takes anything (`get`, `containsKey`, `containsValue`, `remove`,
+  `contains`, `indexOf`, `lastIndexOf`) whose override takes less answers the default (null, false, -1) for what the
+  override cannot take, without calling it, as the JVM's and Kotlin/Native's bridges do: the dispatcher answers an
+  argument of another class or interface (the override's parameters' `boundClass`, `boundInterface`), and a function
+  made for the override (`KirImporter.specialBridgeFor`, `__special`) answers a null it does not take, with the default
+  of the interface's member (a number the override returns is then one that may be null, for `get` of a `Map<Any, Int>`). Any other member reached through a
+  view that erases a type argument throws ClassCastException for an argument the override cannot take: the
+  dispatcher checks it, and so do its forms (`__b`, `__m`, `__into`: `wrongClassThrower` copied).
 - **An object cast to a number** (`value as Int`, `value as Int?`) tests the kind of its box and throws a
   ClassCastException the program can catch; only then is it unboxed (an unboxing of a box of another kind ends the
   program, `ktc2_fail_cast`: what an implicit unboxing of an erased value still does).

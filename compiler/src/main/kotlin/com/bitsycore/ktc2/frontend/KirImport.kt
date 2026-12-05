@@ -2577,7 +2577,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 				val vTarget = functionFor(vImplementation, vSubst, vOwnerClass) ?: continue
 				// A struct returned through the dispatcher comes back as an object: in its box.
 				(vTarget.returnType as? KStructType)?.let { instantiate(boxFor(it.struct)) }
-				vDispatcher.target.dispatch!! += vConcrete to vTarget
+				vDispatcher.target.dispatch!! += vConcrete to (specialBridgeFor(vFunction, vMember, vTarget) ?: vTarget)
 				vChanged = true
 			}
 		}
@@ -2630,6 +2630,67 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	 * class that takes objects and returns one, adapting them as any dispatcher does (unboxed, checked, `ClassCastException`).
 	 * The dispatchers of another signature call it through the table of the module ([KModule.erasedBridges]).
 	 */
+	/**
+	 * The members of a collection that take anything, as the JVM's and Kotlin/Native's special bridges have them, with what
+	 * they give for an argument their override cannot take (`get(null)` of a `Map<Any, Int>`): its default.
+	 */
+	private val kSpecialMembers = setOf("contains", "containsKey", "containsValue", "get", "remove", "indexOf", "lastIndexOf")
+
+	private val mSpecialBridges = HashMap<KFunction, KFunction>()
+
+	/**
+	 * A collection's member that takes anything (`Map.get(key)`, [kSpecialMembers]) whose override takes only what may
+	 * not be null (`get(key: Any)`): a function that answers the default (null, false or -1) for a null, as the special
+	 * bridges of the JVM and Kotlin/Native do, and calls [inTarget] for the rest. Null when none is needed.
+	 */
+	private fun specialBridgeFor(inDeclared: IrSimpleFunction, inMember: IrSimpleFunction, inTarget: KFunction): KFunction? {
+		if (inDeclared.name.asString() !in kSpecialMembers) return null
+		if (inDeclared.parentAsClass.kotlinFqName.asString().let { !it.startsWith("kotlin.collections.") }) return null
+		val vDeclaredParameters = inDeclared.parameters.filter { it.kind == IrParameterKind.Regular }
+		val vMemberParameters = inMember.parameters.filter { it.kind == IrParameterKind.Regular }
+		if (vDeclaredParameters.size != vMemberParameters.size || vDeclaredParameters.size != inTarget.params.size - 1) return null
+		// The parameters the interface lets be anything (its own type parameter) where the override takes no null. An
+		// object of another class the dispatcher itself answers with the default, before it calls the override.
+		val vGuards = vMemberParameters.indices.filter { vIndex ->
+			vDeclaredParameters[vIndex].type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol &&
+				inTarget.params[vIndex + 1].type is KRefType && !vMemberParameters[vIndex].type.isNullable()
+		}
+		if (vGuards.isEmpty()) return null
+		return mSpecialBridges.getOrPut(inTarget) {
+			// What the dispatcher checks of each argument before the call (its class, its interface) is the override's.
+			val vParams = inTarget.params.map { vParam ->
+				KLocal(vParam.cName, vParam.type).also {
+					it.boundClass = vParam.boundClass
+					it.boundInterface = vParam.boundInterface
+					it.boundIsNonNull = vParam.boundIsNonNull
+				}
+			}
+			// What the interface's member gives: null for `get` and a map's `remove` (a number the override returns is then
+			// one that may be null), false for `contains` and a collection's `remove`, -1 for `indexOf`.
+			val vNullable = inDeclared.returnType.isNullable()
+			val vReturn = (inTarget.returnType as? KPrimType)?.takeIf { vNullable }?.let { KOptType(it.prim) } ?: inTarget.returnType
+			val vDefault: KExpr? = when {
+				vNullable -> KNull(vReturn)
+				vReturn == KPrimType(KPrim.BOOLEAN) -> KConst(false, KPrimType(KPrim.BOOLEAN))
+				vReturn == KPrimType(KPrim.INT) -> KConst(-1, KPrimType(KPrim.INT))
+				else -> return null
+			}
+			KFunction(uniqueName(inTarget.cName + "__special"), inTarget.unit, vParams, vReturn).also { vBridge ->
+				for (vIndex in vGuards) {
+					val vParam = vParams[vIndex + 1]
+					vBridge.body += KIf(KRefEquals(KRead(vParam), KNull(vParam.type)), listOf(KReturn(vDefault)), emptyList())
+				}
+				val vCall = KCall(inTarget, vParams.map { KRead(it) })
+				vBridge.body += when {
+					vReturn == KUnitType -> KEval(vCall)
+					vReturn is KOptType && inTarget.returnType is KPrimType -> KReturn(KOptSome(vCall, vReturn))
+					else -> KReturn(vCall)
+				}
+				inTarget.unit.functions += vBridge
+			}
+		}
+	}
+
 	private fun erasedBridgeFor(inClosure: Closure, inArity: Int): KFunction? {
 		if (inClosure.invoke.params.size != inArity) return null
 		return mErasedBridges.getOrPut(inArity) { LinkedHashMap() }.getOrPut(inClosure.cls) {

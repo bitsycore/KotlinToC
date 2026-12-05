@@ -183,6 +183,7 @@ class EscapeAnalysis(private val mModule: KModule) {
 		if (vBuilt.isEmpty()) return null
 		val vForm = KFunction(inFunction.cName + "__into", inFunction.unit, inFunction.params + KLocal("ktc2_slot", KPtrType), inFunction.returnType)
 		vForm.dispatch = vTargets
+		vForm.wrongClassThrower = inFunction.wrongClassThrower
 		vForm.slotClasses = vBuilt
 		vForm.erasedArity = inFunction.erasedArity
 		inFunction.unit.functions += vForm

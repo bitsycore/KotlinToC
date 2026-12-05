@@ -1,0 +1,1 @@
+boxTest: a Data stored through an unchecked cast into Base<String>.x, read back as a String: Kotlin checks the value where it is read (ClassCastException), ktc2 reads it as what it is not. The unchecked casts the owner accepted (PLAN.md, section 7); this one reads memory as another class.

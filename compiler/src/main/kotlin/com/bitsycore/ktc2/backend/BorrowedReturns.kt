@@ -99,6 +99,8 @@ class BorrowedReturns(inModule: KModule, private val mEffects: Effects) {
 		val vKeep = if (mInfos.getValue(inFunction).isMixed) KLocal("ktc2_keep", KPtrType) else null
 		val vName = inFunction.cName + if (vKeep != null) "__m" else "__b"
 		KFunction(vName, inFunction.unit, inFunction.params + listOfNotNull(vKeep), inFunction.returnType).also {
+			// A dispatcher's form throws for an argument of the wrong class as the dispatcher does (it answered null without).
+			it.wrongClassThrower = inFunction.wrongClassThrower
 			inFunction.unit.functions += it
 			pending += Pending(it, inFunction, vKeep)
 		}

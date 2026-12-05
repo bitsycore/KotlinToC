@@ -1,0 +1,1 @@
+boxTest: a String passed through an unchecked cast (I<Nothing> as I<String>) to an override that takes Nothing: Kotlin throws ClassCastException at the call, ktc2 calls it. The unchecked casts the owner accepted (PLAN.md, section 7).

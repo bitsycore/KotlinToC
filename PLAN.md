@@ -80,7 +80,7 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 
 ### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
 5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several
-files, language options or the JVM). 2,583 are in (`inference` the last, 2026-12-05); one pending, with its reason (a reified type inferred with
+files, language options or the JVM). 2,718 are in (`bridges` the last, 2026-12-05); one pending, with its reason (a reified type inferred with
 the JVM's `java.io.Serializable`); a test the compiler's suite leaves out on
 the JVM (`// IGNORE_BACKEND: JVM`) runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
 --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
@@ -88,8 +88,7 @@ compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotl
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
 `error:` and `not supported yet` lines of the log first. Folders by size, the order to take them:
-- [ ] `bridges` (135),
-  `delegatedProperty` (127), `functions` (96), `primitiveTypes` (94), `objects` (91), `properties` (90), `arrays` (76),
+- [ ] `delegatedProperty` (127), `functions` (96), `primitiveTypes` (94), `objects` (91), `properties` (90), `arrays` (76),
   `defaultArguments` (71), `regressions` (61), `diagnostics` (57), `innerNested` (50), `extensionFunctions` (49),
   `casts` (48), `versionOverloads` (40), `unsignedTypes` (40), `localClasses` (39), `funInterface` (39), `super` (38),
   `annotations` (38), `function` (36), `smartCasts` (35), `ieee754` (35), `delegation` (35), `traits` (31),
@@ -205,7 +204,13 @@ Go and Swift are the references. By expected gain, each measured first (`tools/b
   it enters, Native refuses it where it is read), `box/basics/unchecked_cast11` (the element of an `Array<Int>` that is a
   String, unboxed where it is read, ends the program: `ktc2_fail_cast`, not catchable; an explicit `as Int` throws a
   catchable ClassCastException since 2026-12-05), `box/basics/unchecked_cast8` (an object passed
-  through an unchecked cast to an override that needs more of it: an `AbstractMethodError` that ends the program).
+  through an unchecked cast to an override that needs more of it: an `AbstractMethodError` that ends the program),
+  `box/bridges/test24` (a String passed through `I<Nothing>` seen as `I<String>`: the override is called).
+- To decide (2026-12-05): `box/bridges/test21`, a `Data` stored through an unchecked cast into `Base<String>.x` and read
+  back as a String, which Kotlin checks where it is read: ktc2 reads it as what it is not, unsafe as the arrays were.
+  Options: (a) leave it skipped with the family above; (b) check a value of a generic class's field where it is read
+  as a narrower class, when the class is seen through an erased view (a test of the class on each such read).
+  Recommended: (a) for now, (b) with the next unsafe case found: it is rare (a store through `as Base<Data>`).
 - Not differences (either platform is right): two entries a `HashMap` hands out for one key are equal and not the
   same object; the last digit of the C library's mathematics.
 

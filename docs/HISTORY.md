@@ -1264,6 +1264,11 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`), as the compiler's test framework does. They found an object cast to a
   number (`it as Int` of a String) the importer refused; an explicit cast of an object to a number now tests the kind
   of box and throws a catchable ClassCastException (it ended the program: `box/basics/unchecked_cast7` passes).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `bridges` (135; `test21` and `test24` skipped as unchecked casts). They
+  found: the special bridges of a collection (`get(null)` of a `Map<Any, Int>` seen as a `Map<Any?, Any?>`, `contains`
+  of an object that is not of the override's class) answered what the override gives where Kotlin answers null, false
+  or -1 without calling it; and the form of a dispatcher whose result is borrowed (`__b`, `__m`, `__into`) did not
+  throw for an argument of the wrong class where the dispatcher does (it answered null: a `Data` read as a String).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked
