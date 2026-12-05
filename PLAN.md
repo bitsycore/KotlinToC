@@ -3,12 +3,12 @@
 The one list to follow, in order. It holds no log: an item done leaves it for a line in `docs/HISTORY.md` (the
 archive: the original design, the log of the work, older plans), and its description goes to `DESIGN.md` (how ktc2
 works now). `README.md` is the user's view, `tests/README.md` the tests, `CLAUDE.md` how to work here. Rewritten
-2026-11-22.
+2026-11-22, its status brought up to date on 2026-12-05.
 
 How to take an item: a test that shows it (a file under `tests/ktc2/<topic>/`, a program under `tests/integration/`,
 or a regression under `tests/ktc2/regressions/` for a bug found on the way), the change, the smallest set of tests that
-covers it while working (`KTC2_TEST_FILTER=...`), the whole suite before the commit (`build/suite-all.ps1` on Windows,
-`./gradlew test --rerun --no-configuration-cache`), a commit (author `Bitsy <bitsydoge@proton.me>`, no mention of an
+covers it while working (`KTC2_TEST_FILTER=...`), the whole suite before the commit (`./gradlew test --rerun
+--no-configuration-cache`), a commit (author `Bitsy <bitsydoge@proton.me>`, no mention of an
 assistant). Push only when the owner asks. When a decision is the owner's, propose two or three options with a
 recommendation; when in doubt, do as Kotlin/Native.
 
@@ -43,29 +43,62 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 ---------------------------------------------------------------------------
 
 - **Last green push**: `b5c31067` (2026-12-05, every box test of one file): CI green on Linux, macOS, Windows, MSVC and
-  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`).
+  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`). Committed since and green locally (Windows,
+  clang, the whole suite): `dd49a9a8`, the box tests of several files.
+- **Kotlin**: ktc2 follows `2.5.0-RC` (`gradle/libs.versions.toml`); `2.5.0` is out (item 0 below).
 - **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
   standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.
-- **The suite**: five categories, about 125 programs and groups: `integration` (51 files), `ktc2` (146 files of
-  ktc2's own tests), `stdlib` (180 files of the standard library's tests and 17 of Kotlin/Native's runtime tests),
-  `box` (6,351 of the Kotlin compiler's box tests, 878 of them of several files; 20 pending, each with its reason) and
-  `modules` (557 files of the bundled libraries' own tests). The `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
+- **The suite** (`./gradlew test --rerun`, 461 programs and groups, about an hour on Windows):
+
+  | Category | What | Files |
+  |---|---|---|
+  | `integration` | whole programs: C interop, refused programs, Kotlin/Native's output, programs of modules | 53 programs |
+  | `ktc2` | ktc2's own tests, a group for each of 11 topics | 167 |
+  | `stdlib` | the standard library's tests, and Kotlin/Native's runtime tests | 180 and 17 |
+  | `box` | the Kotlin compiler's box tests (878 of them of several files) | 6,351, and 20 pending |
+  | `modules` | the bundled libraries' own tests | 623 |
+
+  Each `.skip` line states a difference, each `.pending` file why a test waits, each `.cycles` file a program that
+  makes cycles of its own.
 - **The libraries**: kotlinx.coroutines (with -test), kotlinx.serialization (with JSON, json-io, CBOR, Protocol
-  Buffers and properties), kotlinx-io,
-  kotlinx-datetime, kotlinx.collections.immutable and atomicfu are bundled as they are and pass their own tests in C
-  and on the JVM, with no leak.
+  Buffers and properties), kotlinx-io, kotlinx-datetime, kotlinx.collections.immutable and atomicfu are bundled as
+  they are and pass their own tests in C and on the JVM, with no leak.
 - **Speed** (2026-11-17, a Mac): fastest of ktc2, Kotlin/Native and the JVM on 9 of 10 benchmarks, 1.2 to 4.2 times
   Native, 1.3 to 8.5 times less memory. **Compile time**: 9 to 13 s for a first program, 0.4 to 1.5 s after a change
   through the compiler process, plus the C.
 
 ---------------------------------------------------------------------------
-## 2. Next, in order: the first working version (every test passes)
+## 2. What is left: the first working version (every test passes)
 ---------------------------------------------------------------------------
 
 The objective (2026-11-18): every test of the Kotlin standard library, of each bundled kotlinx library, of the Kotlin
 compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotlin/Native.
 
-### 2.1 The kotlinx libraries: what is left of their own tests (3 to 5 days)
+### WHAT IS LEFT? (2026-12-05)
+
+| # | What | Size | Estimate |
+|---|---|---|---|
+| 0 | Kotlin `2.5.0` (stable, out) in place of `2.5.0-RC`: the compiler, the standard library's sources and tests, the box tests at tag `v2.5.0` | | half a day, and the suite |
+| 1 | Box tests of a language option (`// LANGUAGE:`), the largest part left | 825 tests | 1 to 2 weeks |
+| 2 | Box tests of several modules that need each module compiled apart | 14 pending | 1 to 2 days |
+| 3 | Suspend lambdas of `suspend inline` functions expanded in place | 2 skipped | 2 days |
+| 4 | Suspend functions marked apart from plain ones (`is SuspendFunctionN`, equality) | 2 skipped | 1 day |
+| 5 | The smaller differences the box tests found (2.2) | 7 skipped, 2 items | 2 to 3 days |
+| 6 | Box tests of the assertion modes (`// ASSERTIONS_MODE:`, ktc2's `-ea`) | 11 tests | half a day |
+| 7 | The kotlinx libraries' tests of one system (Linux and the Mac) | 5 folders | 2 to 3 days |
+| 8 | ktc2's own tests as assertions | 167 files | 2 days |
+| 9 | AddressSanitizer on the coroutines under load; wide-character paths on Windows | | 1 to 2 days |
+| 10 | The owner's decision on unsafe unchecked casts (section 7, "To decide") | 2 skipped | a decision |
+
+Everything else Native runs is in. What stays out of the box tests for good: those of another back end only (265),
+those the compiler's suite ignores on Native (75), those of the JVM's API or of full reflection (194), of JavaScript (4).
+
+- [ ] **0. Kotlin 2.5.0** (out since the RC was pinned; the owner's rule: the latest): `kotlin` in
+  `gradle/libs.versions.toml`; the standard library's sources come with it (ktc2's cache, by version); `tests/stdlib`
+  taken again at tag `v2.5.0` (a file of another version fails on the JVM too); the box tests compared with the tag
+  `v2.5.0` (`select_box.py` again, the changed files only); `PhasedCompiler.kt` gone over, as at every Kotlin change.
+
+### 2.1 The kotlinx libraries: what is left of their own tests (item 7)
 Compared with each library's repository at the pinned tag (2026-12-04; the JVM's, JS's, Wasm's and the build's tests
 left out): every `commonTest`, `concurrentTest` and native test is taken, with kotlinx.serialization's formats
 (`cbor`, `protobuf`, `properties`, bundled since 2026-12-04) and its guide (115 examples; the 13 that use the JDK left
@@ -78,49 +111,56 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 - Not to take: kotlinx-coroutines' `nativeOther/test/Launcher.kt` (Native's entry point that runs tests on a worker,
   through its internal test API, not a test), the build's and integration's tests of each repository.
 
-### 2.3 The box tests: what is left of them
-Every box test `tools/select_box.py` takes (those every back end runs, without several files, language options,
-assertion modes or the JVM) is in since 2026-12-05: 5,050 outside coroutines, the last 900 or so of 138 smaller folders
-taken at once, and 894 of several files. Four of one file are pending, each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an
-instance of an annotation class of the standard library, whose class ktc2 does not compile; two that use Kotlin/Native's
-internal intrinsics of `@Volatile` and of array elements, which are not public API); a test the compiler's suite leaves out on
-the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
---sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
-compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir>
-tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
-the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
-`error:` and `not supported yet` lines of the log first. What is left:
-- [ ] The box tests `select_box.py` leaves out: those of a language option (`// LANGUAGE:`) and the assertion modes
-  (`// ASSERTIONS_MODE:`, ktc2's `-ea`). To be counted and ordered first. Those of several files (`// FILE:`,
-  `// MODULE:`) are in since 2026-12-05 (`select_box.py --several`: 894, each file written apart by the harness, the
-  modules compiled as one program); 14 are pending until the harness compiles each `// MODULE:` as a module of its own
-  (their modules declare the same names, or an `internal` member again).
-- [ ] What those found, each a `.skip` naming it:
-  - A suspend lambda passed to a `suspend inline` function is a closure, not expanded in place: a non-local return
-    from it only leaves the lambda (`coroutines/inlineSuspendLambdaNonLocalReturn`, `nonLocalReturns/suspendConversion`).
-    The state machine of the function around it would take the lambda's suspensions (2 days).
-  - `is SuspendFunctionN` tests the `FunctionN+1` a suspend function is in C, which a plain function of that arity
-    passes too; a reference adapted to a suspend type is equal to the one not adapted (`suspendFunctionIsAs`,
-    `equality/conversionCombinations`). A mark on the classes of suspend lambdas and references (1 day).
-  - Two references to a fun interface's constructor (`::KSupplier`) are not equal (`funInterfaceConstructorEquality`).
-  - An object expression in a lambda an inline function expands twice is two classes, and the object of the first,
-    read back through an erased `Pair<T>`, is refused as one of the second (`inline/crossinlineLambdaAllocation`).
-  - `@EagerInitialization` of one property at the start of the program (`properties/eagerInitializationGlobal1`, 2,
-    4); a file initializer that throws, wrapped in `FileFailedToInitializeError` (`failInInitializer3`, 4).
-  - `delegatedProperty/genericDelegateUncheckedCast1`: the second case of `box/bridges/test21` (section 7, "To decide").
-- [ ] `@Volatile` on a property that holds an object: read and written as any other (a number or Boolean is
-  sequentially consistent since 2026-12-05, `KTC2_VOLATILE_LOAD`); it needs the counting's own atomic exchange.
-- [ ] A class declared inside a lambda is named without the lambda's `invoke`: `main$4$1` where Kotlin/Native says
-  `main$4$invoke$1` (its default `toString()`, a ClassCastException's message). `LocalClassNames.kt` takes the names of
-  the Kotlin compiler's lowering, which Native runs after lambdas are classes; found with `casts` (half a day).
+### 2.2 The box tests: what is left of them (items 1 to 6)
+In since 2026-12-05: every box test of one file that every back end runs (5,050 outside coroutines, 425 of
+coroutines) and those of several files (`select_box.py --several`: 894 taken, 878 running). A test the compiler's
+suite leaves out on the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in
+C only. Pending (20, each with its reason in `tests/box/pending/`): 14 of several modules (item 2), four of Native's
+internal intrinsics (`@Volatile`, array elements), a reified type inferred with the JVM's `java.io.Serializable`, and
+an instance of an annotation class of the standard library.
 
-### 2.4 ktc2's own tests as assertions (2 days)
-- [ ] `tests/ktc2/` (146 files): more of what must hold everywhere as assertions, where a test now only prints and is
+To take more: the clone (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC
+https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set compiler/testData/codegen/box` in
+it), `python -I tools/select_box.py [--several] build/kotlin-src/compiler/testData/codegen/box/<dir> tests/box/<dir>`,
+`KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug), the whole suite, a
+commit. A file that does not compile stops its whole group: look at the `error:` and `not supported yet` lines of the
+log first; `tools/box_one.sh <regex>` runs tests one by one with the installed tool.
+
+- [ ] **1. The tests of a language option** (`// LANGUAGE: +Feature`, 825): the harness passes the option to both
+  compilers (`-XXLanguage:+Feature`), `select_box.py` takes them. By feature: `MultiPlatformProjects` (216: `expect`
+  and `actual` across modules, which needs item 2 first), `NameBasedDestructuring` and its short form (about 200),
+  `ContextParameters` (133), `CompanionBlocks` (79), `CompanionExtensions` (68), `FullValueClasses` (42), then about
+  30 smaller ones. A feature that is not stable in Kotlin 2.5 may wait, the owner's to say.
+- [ ] **2. Each `// MODULE:` compiled as a module of its own** (14 pending): their modules declare the same names
+  (`sameFileInSourceAndDependencies`, `klib/kt33411`, `fir/sourceBinarySource`...) or an `internal` member again
+  (`bridges/internalMethodOverride*`). The harness writes a `module.ktc2.toml` for each module of the test, with its
+  dependencies, as `tests/integration/projects` are.
+- [ ] **3. Suspend lambdas of `suspend inline` functions expanded in place**: now a closure, so a non-local return
+  from one only leaves the lambda (`coroutines/inlineSuspendLambdaNonLocalReturn`, `nonLocalReturns/suspendConversion`).
+  The state machine of the function around it takes the lambda's suspensions.
+- [ ] **4. Suspend functions marked apart**: `is SuspendFunctionN` tests the `FunctionN+1` a suspend function is in C,
+  which a plain function of that arity passes too, and a reference adapted to a suspend type equals the plain one
+  (`suspendFunctionIsAs`, `equality/conversionCombinations`). A mark on the classes of suspend lambdas and references.
+- [ ] **5. The smaller differences found**, each a `.skip` naming it, but the last two:
+  - two references to a fun interface's constructor (`::KSupplier`) are not equal (`funInterfaceConstructorEquality`);
+  - an object expression in a lambda an inline function expands twice is two classes, and the object of the first,
+    read back through an erased `Pair<T>`, is refused as one of the second (`inline/crossinlineLambdaAllocation`);
+  - `@EagerInitialization` of one property at the start of the program (`properties/eagerInitializationGlobal1`, 2, 4);
+  - a file initializer that throws, wrapped in `FileFailedToInitializeError` (`topLevelInitializtion/failInInitializer3`, 4);
+  - `@Volatile` on a property that holds an object, read and written as any other (a number or Boolean is
+    sequentially consistent since 2026-12-05); it needs the counting's own atomic exchange;
+  - a class declared inside a lambda is named `main$4$1` where Kotlin/Native says `main$4$invoke$1` (its default
+    `toString()`): `LocalClassNames.kt` takes the names of the compiler's lowering, which Native runs after lambdas are
+    classes (half a day).
+- [ ] **6. The assertion modes** (`// ASSERTIONS_MODE:`, 11): the harness compiles them with `-ea` where the mode asks.
+
+### 2.3 ktc2's own tests as assertions (item 8, 2 days)
+- [ ] `tests/ktc2/` (167 files): more of what must hold everywhere as assertions, where a test now only prints and is
   compared with the JVM.
 
-### 2.5 Every system (1 to 2 days, mostly waiting)
-- [ ] AddressSanitizer on the coroutines' tests under load (`tools/asan_all.sh kotlinx-coroutines`, on Linux or
-  WSL): threads and counts under contention. The whole suite passes on Windows, the Mac and the CI's three systems.
+### 2.4 Every system (item 9, 1 to 2 days, mostly waiting)
+- [ ] AddressSanitizer on the coroutines' tests under load (`tools/asan_all.sh kotlinx-coroutines`, on Linux or WSL):
+  threads and counts under contention. The whole suite passes on Windows, the Mac and the CI's three systems.
 - [ ] Paths and arguments on Windows as wide characters (now bytes, right for ASCII only).
 
 ---------------------------------------------------------------------------

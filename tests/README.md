@@ -281,7 +281,7 @@ answers of `currentPlatform`) and `-properties/properties`, from `formats/<forma
 to any other. `tests/integration/projects/kotlinx-serialization-guide` runs the examples of kotlinx.serialization's
 guide in turn (`tools/make_serialization_guide.py` makes it from the repository's `guide/example`: the ones that use
 a format ktc2 does not bundle, or the JDK, are left out, each named in its `module.ktc2.toml`). `basics/*.skip` names the unchecked casts that
-differ (`PLAN.md` 2.6).
+differ (`PLAN.md` section 7, "To decide").
 
 To take in more: `git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin
 build/kotlin-src`, `git sparse-checkout set compiler/testData/codegen/box` in it, then
