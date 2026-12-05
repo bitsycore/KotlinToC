@@ -1287,6 +1287,9 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   which a test that Kotlin's suite leaves out on the JVM (`DONT_TARGET_EXACT_BACKEND: JVM`, now C only as
   `IGNORE_BACKEND` is) names without an import, as Native imports `kotlin.native.*` in every file (the harness adds the
   import to such a test; the platform layer declares the annotation, which changes nothing a program computes).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `arrays` (76), `defaultArguments` (71) and `regressions` (61), passing as
+  they were but `regressions/kt3587`, an object that keeps itself in its own property (the test's own cycle: a `.cycles`
+  file).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

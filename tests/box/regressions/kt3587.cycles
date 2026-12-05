@@ -1,0 +1,1 @@
+A LightVariable keeps itself in its property lightVar (if (this is LightVariable) this): the test's own cycle of one object, which plain reference counting never frees (rule 1).
