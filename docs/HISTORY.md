@@ -1279,6 +1279,9 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   found: `number == object` called the object's `equals` (an asymmetric one answered for the number: it is the
   number's `equals` now); `===` between a number and an object was always false, where a boolean or a small integer
   boxed is the one box kept for it; and `i === i` of a local number was written as a comparison clang refuses.
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `objects` (91, passing as they were but `objectLiteral`, whose own cycle
+  of two the cycle lint does not see: an object expression made by a method that captures `this`, returned as `Any`
+  and kept in a property; it has a `.cycles` file).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked
