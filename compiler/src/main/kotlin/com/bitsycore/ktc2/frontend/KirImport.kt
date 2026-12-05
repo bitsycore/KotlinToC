@@ -1385,7 +1385,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 			inClass.fields += vField
 			BodyBuilder.Binding(vDeclaration, vField, vCell, null)
 		} + inTemplate.functions.map { (vFunction, vType, vInvoke) ->
-			var vName = "function_" + vFunction.name.asString()
+			var vName = "function_" + vFunction.name.asString().replace(Regex("[^A-Za-z0-9_]"), "_")
 			while (!vNames.add(vName)) vName += "_"
 			val vField = KField(vName, vType, inClass)
 			inClass.fields += vField
@@ -2067,7 +2067,8 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 			return null
 		}
 		val vScope = cPrefix(inUnit.pkg) + (inOwner?.let { cSuffix(nestedName(it)) + "_" } ?: "")
-		val vGlobal = KGlobal(vScope + cSuffix(inProperty.name.asString()), vType, inUnit)
+		// Two extension properties of one name (`val O.prop`, `val K.prop`) have a global each.
+		val vGlobal = KGlobal(uniqueName(vScope + cSuffix(inProperty.name.asString())), vType, inUnit)
 		vGlobal.isThreadLocal = isThreadLocal(inProperty)
 		inUnit.globals += vGlobal
 		mGlobals[vBacking] = vGlobal

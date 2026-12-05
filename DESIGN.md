@@ -522,6 +522,10 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
   arrays know their type and refuse every such cast).
+- **A property delegated to the object itself** (`val s: String by this`) keeps nothing in its delegate field, which
+  would hold the object (a cycle of one): the field is read as the object (`isDelegatedToItself` in `BodyLowering`).
+  The global of a top-level property has a name of its own even when another of the package has the same name (two
+  extension properties `val O.prop` and `val K.prop`).
 - **A property reference** (`::top`, `Class::property`) is a `Reference0` or `Reference1` (`MutableReference0`/`1` for
   a `var`) of the platform layer: a `KProperty0`/`KProperty1` (`KMutableProperty0`/`1`) that reads and writes through the
   functions it holds and knows its name; the rest of `KProperty` (its type, its getter object, its annotations) fails,

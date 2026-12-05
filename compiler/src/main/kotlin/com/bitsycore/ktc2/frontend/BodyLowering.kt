@@ -438,12 +438,14 @@ internal class BodyBuilder(
 
 	/** An accessor of a property delegated to another property of the same object ([selfDelegation]): that property's accessor, called on `this`. */
 	private fun buildSelfDelegated(inAccessor: IrSimpleFunction) {
-		val vReference = selfDelegation(inAccessor.correspondingPropertySymbol!!.owner)!!
-		val vIsGetter = inAccessor.parameters.size == 1
-		val vTarget = if (vIsGetter) vReference.getterFunction else vReference.setterFunction!!
+		val vProperty = inAccessor.correspondingPropertySymbol!!.owner
+		val vReference = selfDelegation(vProperty)!!
+		// The getter is the property's getter, whatever its receivers (an extension property's has two).
+		val vIsGetter = inAccessor == vProperty.getter
+		val vTarget = if (vIsGetter) vReference.getterFunction else vReference.setterFunction ?: return buildBody(inAccessor)
 		mLocals[vTarget.parameters[0]] = mFunction.params[0]
-		if (!vIsGetter) mLocals[vTarget.parameters[1]] = mLocals.getValue(inAccessor.parameters[1])
-		emitReturn(returnedOf(vTarget)!!)
+		if (!vIsGetter) mLocals[vTarget.parameters.last()] = mLocals.getValue(inAccessor.parameters.last())
+		emitReturn(returnedOf(vTarget) ?: return buildBody(inAccessor))
 	}
 
 	private fun buildBody(inFunction: IrFunction) {
@@ -2578,7 +2580,7 @@ internal class BodyBuilder(
 			when (vDeclaration) {
 				is IrProperty -> {
 					val vBacking = vDeclaration.backingField ?: continue
-					if (selfDelegation(vDeclaration) != null) continue
+					if (selfDelegation(vDeclaration) != null || isDelegatedToItself(vBacking)) continue
 					val vInit = vBacking.initializer?.expression ?: continue
 					val vField = mImporter.fieldIn((mFunction.params[0].type as? KClassType)?.cls, vBacking) ?: continue
 					// A folded cleaner: the property holds the resource `createCleaner` was given.
@@ -2644,7 +2646,20 @@ internal class BodyBuilder(
 		return adapt(readField(fieldTarget(lowerPure(vReceiver), vField), vField), inCall)
 	}
 
+	/**
+	 * The delegate of a property that the object itself is (`val s: String by this`): its field would hold the object, a
+	 * cycle of one that counting never frees. It is never written, and read as the object it belongs to.
+	 */
+	private fun isDelegatedToItself(inField: IrField): Boolean {
+		if (inField.origin != IrDeclarationOrigin.PROPERTY_DELEGATE || !inField.isFinal) return false
+		val vOwner = inField.parent as? IrClass ?: return false
+		return (inField.initializer?.expression as? IrGetValue)?.symbol?.owner === vOwner.thisReceiver
+	}
+
 	private fun lowerGetField(inExpression: IrGetField): KExpr {
+		if (isDelegatedToItself(inExpression.symbol.owner)) {
+			inExpression.receiver?.let { vReceiver -> return coerce(lowerPure(vReceiver), kType(inExpression.type) ?: KObjType) }
+		}
 		val vLate = lateinitName(inExpression.symbol.owner)
 		mImporter.globalFor(inExpression.symbol.owner)?.let { vGlobal ->
 			val vRead = KGlobalRead(ensuredFile(vGlobal))

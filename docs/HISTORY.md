@@ -1269,6 +1269,12 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   of an object that is not of the override's class) answered what the override gives where Kotlin answers null, false
   or -1 without calling it; and the form of a dispatcher whose result is borrowed (`__b`, `__m`, `__into`) did not
   throw for an argument of the wrong class where the dispatcher does (it answered null: a `Data` read as a String).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `delegatedProperty` (127). They found: two top-level extension properties
+  of one name (`val O.prop`, `val K.prop`) with one global for both delegates (the second read for both, and released
+  twice at the end: globals are named uniquely now); a property delegated to the object itself (`val s by this`), whose
+  field held the object (a leak: the field is read as the object now, never written); an extension property delegated
+  to another property of its object (the translation crashed); and a local delegated `var` used from an object
+  expression, whose accessor's field had a name C refuses (`function_<set-foo>`).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked
