@@ -2488,11 +2488,7 @@ internal class BodyBuilder(
 		// An inner class instance carries the object it was created on: the receiver of the constructor call.
 		val vOuterThis = if (vOwner.isInner) vOwner.parentAsClass.thisReceiver else null
 		for (vBinding in mImporter.localBindingsOf(vClass)) {
-			val vSource = when (val vDeclaration = vBinding.declaration) {
-				vOuterThis -> vCall.arguments.getOrNull(1)
-				is IrFunction -> (mLocalFunctions[vDeclaration] ?: outerFunction(vDeclaration))?.let { KRead(it.holder) }
-				else -> mLocals[vDeclaration as IrValueDeclaration]?.let { KRead(it) } ?: outerHolder(vDeclaration)?.first
-			}
+			val vSource = bindingSource(vBinding, vOuterThis, vCall.arguments.getOrNull(1))
 			if (vSource == null) {
 				fail(inCall, "creating a local class instance where '${(vBinding.declaration as IrDeclarationWithName).name}' is not in scope")
 			} else {
@@ -2570,8 +2566,43 @@ internal class BodyBuilder(
 		val vTarget = mImporter.functionFor(vConstructor, vSubst)
 			?: return fail(inCall, "superclass constructor of '${vConstructor.parentAsClass.kotlinFqName}'")
 		val vCall = callFunction(inCall, vTarget, vConstructor, inCall.arguments, coerce(selfRead(), vTarget.params[0].type), vSubst)
-		if (vCall is KCall) mBlock += KEval(vCall)
+		if (vCall !is KCall) return KUnitValue
+		storeSuperCaptures(inCall, vConstructor, vTarget, vCall)
+		mBlock += KEval(vCall)
 		return KUnitValue
+	}
+
+	/** What fills the field of [inBinding] where an instance is created: [inOuter] for [inOuterThis], else the value in scope. */
+	private fun bindingSource(inBinding: Binding, inOuterThis: IrValueParameter?, inOuter: KExpr?): KExpr? = when (val vDeclaration = inBinding.declaration) {
+		inOuterThis -> inOuter
+		is IrFunction -> (mLocalFunctions[vDeclaration] ?: outerFunction(vDeclaration))?.let { KRead(it.holder) }
+		else -> mLocals[vDeclaration as IrValueDeclaration]?.let { KRead(it) } ?: outerHolder(vDeclaration)?.first
+	}
+
+	/**
+	 * The superclass is a local class or an `inner` class: what it captured (its outer object, the
+	 * values of its function) is stored in its fields before its constructor runs, as the allocation
+	 * site does for the class it creates. A field this class shares with it is already filled.
+	 */
+	private fun storeSuperCaptures(inCall: IrDelegatingConstructorCall, inConstructor: IrConstructor, inTarget: KFunction, inLowered: KCall) {
+		val vSuperClass = (inTarget.params[0].type as? KClassType)?.cls ?: return
+		val vBindings = mImporter.localBindingsOf(vSuperClass)
+		if (vBindings.isEmpty()) return
+		val vSelfClass = (mFunction.params[0].type as? KClassType)?.cls
+		val vOwn = vSelfClass?.let { mImporter.localBindingsOf(it).map { vBinding -> vBinding.field }.toHashSet() } ?: emptySet()
+		val vSuper = inConstructor.parentAsClass
+		val vOuterThis = if (vSuper.isInner) vSuper.parentAsClass.thisReceiver else null
+		val vReceiverIndex = inConstructor.parameters.indexOfFirst { it.kind == IrParameterKind.DispatchReceiver }
+		val vOuter = if (vReceiverIndex >= 0) inLowered.arguments.getOrNull(vReceiverIndex + 1) else null
+		for (vBinding in vBindings) {
+			if (vBinding.field in vOwn) continue
+			val vSource = bindingSource(vBinding, vOuterThis, vOuter)
+			if (vSource == null) {
+				fail(inCall, "calling the constructor of local class '${vSuper.name}' where '${(vBinding.declaration as IrDeclarationWithName).name}' is not in scope")
+			} else {
+				writeField(fieldTarget(selfRead(), vBinding.field), vBinding.field, coerce(vSource, vBinding.field.weakType ?: vBinding.field.type))
+			}
+		}
 	}
 
 	/** Property initializers and `init` blocks of the class, in declaration order. */

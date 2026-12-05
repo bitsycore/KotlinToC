@@ -1290,6 +1290,11 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
 - 2026-12-05, `PLAN.md` 2.3: the box tests of `arrays` (76), `defaultArguments` (71) and `regressions` (61), passing as
   they were but `regressions/kt3587`, an object that keeps itself in its own property (the test's own cycle: a `.cycles`
   file).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `diagnostics` (57), passing as they were, and `innerNested` (50). These
+  found that a class whose superclass is an `inner` class of another class, or a local class with captures, never
+  stored what the superclass reads (its outer object, its captured values): the allocation site fills them only for the
+  class it creates. The constructor's call of its superclass's stores them now, and a local class captures what its
+  local superclass captured (`regressions/SuperclassCaptures.kt`).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

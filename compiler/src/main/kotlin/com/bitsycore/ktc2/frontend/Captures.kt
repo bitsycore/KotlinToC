@@ -12,13 +12,16 @@ import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.declarations.IrVariable
 import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.expressions.IrConstructorCall
+import org.jetbrains.kotlin.ir.expressions.IrDelegatingConstructorCall
 import org.jetbrains.kotlin.ir.expressions.IrFunctionExpression
 import org.jetbrains.kotlin.ir.expressions.IrGetValue
 import org.jetbrains.kotlin.ir.expressions.IrSetValue
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.util.isLocal
 import org.jetbrains.kotlin.ir.util.kotlinFqName
+import org.jetbrains.kotlin.ir.util.parentAsClass
 import org.jetbrains.kotlin.ir.visitors.IrVisitorVoid
 import org.jetbrains.kotlin.ir.visitors.acceptChildrenVoid
 import org.jetbrains.kotlin.ir.visitors.acceptVoid
@@ -152,11 +155,20 @@ internal class CaptureAnalysis {
 	 * What a local class (or object expression) uses from the function it is declared in, in first-use order: value
 	 * declarations, and the local functions it calls ([IrSimpleFunction]).
 	 */
-	fun freeVariablesOfClass(inClass: IrClass): List<Any> {
+	fun freeVariablesOfClass(inClass: IrClass, inVisiting: MutableSet<IrClass> = HashSet()): List<Any> {
+		inVisiting += inClass
 		val vDeclared = HashSet<Any>()
 		val vFree = LinkedHashSet<Any>()
+		// What a local superclass captures, given by this class's constructor when it calls the superclass's.
+		val vInherited = LinkedHashSet<Any>()
 		inClass.acceptVoid(object : IrVisitorVoid() {
 			override fun visitElement(element: IrElement) = element.acceptChildrenVoid(this)
+
+			override fun visitDelegatingConstructorCall(expression: IrDelegatingConstructorCall) {
+				val vSuper = expression.symbol.owner.parentAsClass
+				if (vSuper.isLocal && vSuper !in inVisiting) vInherited.addAll(freeVariablesOfClass(vSuper, inVisiting))
+				super.visitDelegatingConstructorCall(expression)
+			}
 
 			override fun visitClass(declaration: IrClass) {
 				declaration.thisReceiver?.let { vDeclared += it }
@@ -190,6 +202,7 @@ internal class CaptureAnalysis {
 				super.visitSetValue(expression)
 			}
 		})
+		vInherited.filterTo(vFree) { it !in vDeclared }
 		return vFree.toList()
 	}
 

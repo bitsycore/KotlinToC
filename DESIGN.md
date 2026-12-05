@@ -546,7 +546,10 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   expression inside a method of another, a lambda in a local class's superclass call). A member of
   a local class that is asked for before its declaration is lowered (a function that returns an
   object expression, called by the object around it) waits for it in the queue of bodies, and the
-  declaration takes the class that use made.
+  declaration takes the class that use made. A class whose superclass is a local class captures
+  what that class does, and its constructor stores those values, or the outer object of a
+  superclass that is an `inner` class of another class, in the superclass's fields before calling
+  its constructor (`storeSuperCaptures`): the allocation site fills them only for the class it creates.
 - **The checks of the language** (array and string index, integer division by zero, null
   assertion, casts) throw the Kotlin exceptions. `--checks=abort` makes index and division
   failures end the program instead. An array access in the loop of `for (x in array)`,
