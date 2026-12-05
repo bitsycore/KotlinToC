@@ -257,7 +257,7 @@ dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, t
 
 Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`,
 `enum`, `ranges`, `inlineClasses`, `callableReference`, `inference`, `bridges`, `delegatedProperty`, `functions`,
-`primitiveTypes`, `objects` and `properties` are taken (3,216 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
+`primitiveTypes`, `objects`, `properties` and `arrays` are taken (3,292 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. As the compiler's test framework does, the harness
 adds to a file the helpers its directives ask for (`tests/box/directives/<DIRECTIVE>.kt`: `CHECK_TYPE`,
