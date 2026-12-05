@@ -176,8 +176,10 @@ They found, all fixed:
   between a `String` and an `Any?` (not about coroutines either).
 
 `box/pending/` held the 41 that did not pass at first; every one passes since 2026-11-21 (`docs/HISTORY.md`). It
-holds one now, `ranges/forInIndices/kt43159_ArrayUpperBound.kt`: its `.pending` says why (the JVM's front end refuses
-an array as a type parameter's bound, which Native accepts). Six of the 41 have `.cycles`: they keep their own continuation in a
+holds two now, each with a `.pending` that says why: `callableReference/function/genericCallableReferenceArgumentsNonJVM.kt`
+(the JVM's front end infers a reified type with `java.io.Serializable`, which Native does not have) and
+`annotations/instances/annotationFromStdlib.kt` (an instance of an annotation class of the standard library, whose class
+ktc2 does not compile). Six of the 41 have `.cycles`: they keep their own continuation in a
 variable or a list their coroutine holds (the three `*WithHandleResult`, `boxReturnValueOfSuspendLambda` twice,
 `intrinsicSemantics/resultExceptionOrNullInLambda`). `featureIntersection/suspendFunctionAsSupertypeIsCheckWithArity`
 fails on the JVM by design (`.native`).
@@ -257,7 +259,7 @@ dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, t
 
 Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`,
 `enum`, `ranges`, `inlineClasses`, `callableReference`, `inference`, `bridges`, `delegatedProperty`, `functions`,
-`primitiveTypes`, `objects`, `properties`, `arrays`, `defaultArguments`, `regressions`, `diagnostics`, `innerNested`, `extensionFunctions`, `casts`, `versionOverloads`, `unsignedTypes`, `localClasses` and `funInterface` are taken (3,786 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
+`primitiveTypes`, `objects`, `properties`, `arrays`, `defaultArguments`, `regressions`, `diagnostics`, `innerNested`, `extensionFunctions`, `casts`, `versionOverloads`, `unsignedTypes`, `localClasses`, `funInterface`, `super`, `annotations`, `function`, `smartCasts`, `ieee754` and `delegation` are taken (4,002 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. As the compiler's test framework does, the harness
 adds to a file the helpers its directives ask for (`tests/box/directives/<DIRECTIVE>.kt`: `CHECK_TYPE`,

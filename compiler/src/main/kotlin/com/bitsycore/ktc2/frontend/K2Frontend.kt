@@ -562,6 +562,7 @@ class Ktc2Extension : IrGenerationExtension {
 		}
 
 		writeAssociatedObjects(moduleFragment, pluginContext)
+		writeAnnotationMembers(moduleFragment, pluginContext)
 		val vLibraryFiles = System.getProperty(kLibraryFilesProperty, "").lines().toSet()
 		// `ktc2 test`: the suites of the program's tests, for Kotlin/Native's runner.
 		val vTestErrors = ArrayList<String>()

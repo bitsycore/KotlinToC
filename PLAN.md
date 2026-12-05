@@ -80,16 +80,16 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 
 ### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
 5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several
-files, language options or the JVM). 3,786 are in (`versionOverloads`, `unsignedTypes`, `localClasses` and `funInterface` the last, 2026-12-05); one pending, with its reason (a reified type inferred with
-the JVM's `java.io.Serializable`); a test the compiler's suite leaves out on
+files, language options or the JVM). 4,002 are in (`super`, `annotations`, `function`, `smartCasts`, `ieee754` and `delegation` the last, 2026-12-05); two pending,
+each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an instance of an annotation class of
+the standard library, whose class ktc2 does not compile); a test the compiler's suite leaves out on
 the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
 --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
 compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir>
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
 `error:` and `not supported yet` lines of the log first. Folders by size, the order to take them:
-- [ ] `super` (38),
-  `annotations` (38), `function` (36), `smartCasts` (35), `ieee754` (35), `delegation` (35), `traits` (31),
+- [ ] `traits` (31),
   `operatorConventions` (31), `extensionProperties` (29), `secondaryConstructors` (28), `boxingOptimization` (27),
   and the some 60 smaller folders (`python -I tools/select_box.py` on the whole `box` directory lists them).
 - [ ] A class declared inside a lambda is named without the lambda's `invoke`: `main$4$1` where Kotlin/Native says

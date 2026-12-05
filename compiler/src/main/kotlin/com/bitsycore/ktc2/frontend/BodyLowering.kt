@@ -3984,9 +3984,11 @@ internal class BodyBuilder(
 			vLeftType is KRefType && vRightType is KOptType && vLeft !is KNull -> objectEquals(inCall, inLeft.type, spill(vLeft), coerce(vRight, KObjType))
 			vRightType is KRefType && vLeftType is KOptType && vRight !is KNull -> objectEquals(inCall, inRight.type, spill(vRight), coerce(vLeft, KObjType))
 			// Of a type parameter that stands for Double here (`K?` and `K`): `equals`, as Kotlin has it for what it does not
-			// know to be a floating number where it is written. Of a type `Double?`: as numbers (IEEE 754).
+			// know to be a floating number where it is written; so in a data class's own `equals` (NaN equals NaN). Of a type
+			// `Double?` written out: as numbers (IEEE 754).
 			vLeftType is KOptType || vRightType is KOptType ->
-				optEquals(inCall, spill(vLeft), spill(vRight), inLeft.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol || inRight.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol)
+				optEquals(inCall, spill(vLeft), spill(vRight), inLeft.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol ||
+					inRight.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol || mIrFunction?.origin == IrDeclarationOrigin.GENERATED_DATA_CLASS_MEMBER)
 			vLeft is KNull && vRight is KNull -> kTrue
 			// A primitive compared with an Any: box it and compare as objects.
 			// `===` between a primitive and an object: a boxed number is never that object.

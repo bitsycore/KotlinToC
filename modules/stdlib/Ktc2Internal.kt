@@ -716,6 +716,93 @@ public fun throwUninitialized(name: String): Nothing =
 /** A failed `as` cast. */
 public fun throwClassCast(): Nothing = throw ClassCastException()
 
+// ==================
+// MARK: Instances of annotation classes
+// ==================
+
+/** `toString()` of an instance of the annotation class [name], as Kotlin/Native writes it: `@pkg.Name(a=1, b=[2, 3])`. [members] holds each member's name and value in turn. */
+public fun annotationToString(name: String, vararg members: Any?): String {
+	val vText = StringBuilder("@").append(name).append('(')
+	var vIndex = 0
+	while (vIndex < members.size) {
+		if (vIndex > 0) vText.append(", ")
+		vText.append(members[vIndex]).append('=').append(annotationValueText(members[vIndex + 1]))
+		vIndex += 2
+	}
+	return vText.append(')').toString()
+}
+
+/** `hashCode()` of an instance of an annotation class, by the JVM's rule: the sum of `(127 * name.hashCode()) xor value's`, an array's of its contents. */
+public fun annotationHashCode(vararg members: Any?): Int {
+	var vHash = 0
+	var vIndex = 0
+	while (vIndex < members.size) {
+		vHash += (127 * members[vIndex].hashCode()) xor annotationValueHash(members[vIndex + 1])
+		vIndex += 2
+	}
+	return vHash
+}
+
+/** `equals` of two instances of one annotation class: [values] holds each member of the one and of the other in turn. */
+public fun annotationEquals(vararg values: Any?): Boolean {
+	var vIndex = 0
+	while (vIndex < values.size) {
+		if (!annotationValuesEqual(values[vIndex], values[vIndex + 1])) return false
+		vIndex += 2
+	}
+	return true
+}
+
+private fun annotationValueText(value: Any?): String = when (value) {
+	is Array<*> -> value.contentToString()
+	is IntArray -> value.contentToString()
+	is LongArray -> value.contentToString()
+	is ByteArray -> value.contentToString()
+	is ShortArray -> value.contentToString()
+	is CharArray -> value.contentToString()
+	is FloatArray -> value.contentToString()
+	is DoubleArray -> value.contentToString()
+	is BooleanArray -> value.contentToString()
+	// An unsigned array is written by its own `toString` (`UIntArray(storage=[1, 2])`), as Kotlin/Native and the JVM do.
+	else -> value.toString()
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun annotationValueHash(value: Any?): Int = when (value) {
+	is Array<*> -> value.contentHashCode()
+	is IntArray -> value.contentHashCode()
+	is LongArray -> value.contentHashCode()
+	is ByteArray -> value.contentHashCode()
+	is ShortArray -> value.contentHashCode()
+	is CharArray -> value.contentHashCode()
+	is FloatArray -> value.contentHashCode()
+	is DoubleArray -> value.contentHashCode()
+	is BooleanArray -> value.contentHashCode()
+	is UIntArray -> value.contentHashCode()
+	is ULongArray -> value.contentHashCode()
+	is UByteArray -> value.contentHashCode()
+	is UShortArray -> value.contentHashCode()
+	else -> value.hashCode()
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun annotationValuesEqual(one: Any?, other: Any?): Boolean = when (one) {
+	is Array<*> -> other is Array<*> && one.contentEquals(other)
+	is IntArray -> other is IntArray && one.contentEquals(other)
+	is LongArray -> other is LongArray && one.contentEquals(other)
+	is ByteArray -> other is ByteArray && one.contentEquals(other)
+	is ShortArray -> other is ShortArray && one.contentEquals(other)
+	is CharArray -> other is CharArray && one.contentEquals(other)
+	is FloatArray -> other is FloatArray && one.contentEquals(other)
+	is DoubleArray -> other is DoubleArray && one.contentEquals(other)
+	is BooleanArray -> other is BooleanArray && one.contentEquals(other)
+	is UIntArray -> other is UIntArray && one.contentEquals(other)
+	is ULongArray -> other is ULongArray && one.contentEquals(other)
+	is UByteArray -> other is UByteArray && one.contentEquals(other)
+	is UShortArray -> other is UShortArray && one.contentEquals(other)
+	else -> one == other
+}
+
 /** A failed `as` cast of [value] to the class named [target], with Kotlin/Native's message. It keeps nothing of [value]. */
 public fun throwClassCastOf(value: Any?, target: String): Nothing =
 	throw ClassCastException("class ${classShownName(value)} cannot be cast to class $target")

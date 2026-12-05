@@ -1317,6 +1317,17 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   The whole suite once failed on a copy of a box test read cut short (`build/testmain/...`): every process of the suite
   writes the copies of every group while others compile them. A copy is now written only when its text changed, to a
   file of its own moved into place (`writeCopy` in `IntegrationTest.kt`).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `super` (38), `function` (36), `smartCasts` (35) and `delegation` (35),
+  passing as they were, `annotations` (37, one pending) and `ieee754` (35). They found: an instance of an annotation class
+  had `Any`'s `toString`, `equals` and `hashCode`, where Kotlin gives it `@pkg.Name(a=1)`, equality member by member
+  (arrays by their contents) and the JVM's hash (`AnnotationMembers.kt` gives the class's fake overrides bodies in IR,
+  calling `annotationToString`, `annotationEquals`, `annotationHashCode` of the platform layer:
+  `regressions/AnnotationInstances.kt`, whose output Kotlin/Native prints too); and a data class's own `equals` compared
+  a `Double?` member as numbers, where it is `Double.equals` (NaN equals NaN: `regressions/DataClassFloatEquality.kt`).
+  `annotations/instances/annotationFromStdlib` waits in `box/pending`: `kotlin.SinceKotlin(...)` is a class of the jar.
+  The whole suite crashed once then in kotlinx-coroutines' tests on Windows (an access violation in
+  `flow.FlowCancellationTest`, under the load of the suite); three runs of the whole program, thirty of that class, and
+  one under AddressSanitizer (`tools/asan.sh`) found nothing. If it comes back, it is a race to look for there.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

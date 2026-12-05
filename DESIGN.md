@@ -525,6 +525,14 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
   arrays know their type and refuse every such cast).
+- **An instance of an annotation class** (`Anno(1, "a")`) has the members Kotlin/Native's lowering gives it:
+  `toString()` as `@pkg.Anno(x=1, s=a)` (arrays by their contents, an unsigned array by its own `toString`), `equals`
+  member by member (arrays by their contents) and `hashCode` by the JVM's rule. `AnnotationMembers.kt` gives the class's
+  fake overrides of `Any`'s members bodies in IR before the import, which call `annotationToString`, `annotationEquals`
+  and `annotationHashCode` of the platform layer. An annotation class of the standard library is not compiled: it
+  cannot be instantiated yet.
+- **A data class's own `equals`** compares a floating member as `Double.equals` does (NaN equals NaN, 0.0 is not
+  -0.0), a `Double?` too; `==` written out on `Double?` compares as numbers.
 - **A failed cast's message** is Kotlin/Native's, "class A cannot be cast to class B" (`throwClassCastOf`): A is
   the class of the value at run time (`ktc2_classShownName`), B the class cast to, named by the importer
   (`nativeClassName`), a local class by its function (`main$Local`) as `LocalClassNames` names it. `x as Nothing`
@@ -1181,6 +1189,9 @@ nearly every function; this is the map.
   program together, and everything below starts there. It also sorts the sources into the
   compiler's levels (`-Xfragments`: common, nonJvm, nativeWasm, a module's native, platform;
   section 7) and keeps the time of the front end and of the translation for the suite.
+- `frontend/AnnotationMembers.kt`: before the importer, it gives each annotation class's fake overrides of `toString`,
+  `equals` and `hashCode` bodies in IR, which call the platform layer's `annotationToString`, `annotationEquals` and
+  `annotationHashCode` with each member's name and value.
 - `frontend/TestRegistry.kt`, for `ktc2 test` (the setting `ktc2.test`): before the importer, it writes in IR the
   bodies of three functions of the module kotlin-test (`Ktc2TestRegistry.kt`): `ktc2RegisterTests` registers each
   class of the program's own files with `@Test` functions, and the top-level `@Test` functions of a file, as a
