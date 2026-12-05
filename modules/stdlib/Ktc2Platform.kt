@@ -98,3 +98,13 @@ public fun terminateWithUnhandledException(throwable: Throwable): Nothing {
 	throw throwable
 }
 
+/**
+ * Kotlin/Native's: a top-level property marked so is given its value when the program starts rather than on first use.
+ * ktc2 gives every property whose initializer only computes its value at startup already, and the others on first use:
+ * the annotation changes nothing a program computes, and is taken as written.
+ */
+@Target(AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.BINARY)
+@ExperimentalStdlibApi
+@Deprecated("This annotation is a temporal migration assistance and may be removed in the future releases, please consider filing an issue about the case where it is needed")
+public annotation class EagerInitialization

@@ -257,13 +257,14 @@ dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, t
 
 Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`,
 `enum`, `ranges`, `inlineClasses`, `callableReference`, `inference`, `bridges`, `delegatedProperty`, `functions`,
-`primitiveTypes` and `objects` are taken (3,126 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
+`primitiveTypes`, `objects` and `properties` are taken (3,216 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. As the compiler's test framework does, the harness
 adds to a file the helpers its directives ask for (`tests/box/directives/<DIRECTIVE>.kt`: `CHECK_TYPE`,
 `CHECK_TYPE_WITH_EXACT`) and strips the markup of diagnostics (`<!NAME(...)!>`, `<!>`). A test the compiler's own suite leaves out on the
-JVM (`// IGNORE_BACKEND: JVM`: what the JVM's front end refuses and Native accepts) is compiled in C only, decided by its
-own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its group).
+JVM (`// IGNORE_BACKEND: JVM` or `// DONT_TARGET_EXACT_BACKEND: JVM`: what the JVM's front end refuses and Native
+accepts) is compiled in C only, decided by its own `box()`, as Kotlin/Native's runtime tests are (`cExtra` of its
+group), with `import kotlin.native.*` added, as Native imports it in every file.
 
 A library's tests of one system go in `nativeTest-<system>` next to its `commonTest` (`windows`, `linux`, `macos`,
 several joined by `-`): compiled in C only, and only on those systems, decided by their own assertions

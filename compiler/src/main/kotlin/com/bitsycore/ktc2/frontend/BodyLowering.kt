@@ -2582,6 +2582,11 @@ internal class BodyBuilder(
 					val vBacking = vDeclaration.backingField ?: continue
 					if (selfDelegation(vDeclaration) != null || isDelegatedToItself(vBacking)) continue
 					val vInit = vBacking.initializer?.expression ?: continue
+					// An initializer that never gives a value (`val x: String = TODO()`): it runs, and nothing is stored.
+					if (vInit.type.isNothing()) {
+						discard(lowerRhs(vInit))
+						continue
+					}
 					val vField = mImporter.fieldIn((mFunction.params[0].type as? KClassType)?.cls, vBacking) ?: continue
 					// A folded cleaner: the property holds the resource `createCleaner` was given.
 					val vValue = mImporter.cleanerOf(vField)?.resource ?: vInit

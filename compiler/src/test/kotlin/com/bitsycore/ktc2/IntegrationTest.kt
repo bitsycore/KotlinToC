@@ -276,7 +276,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 	private val kDiagnosticMarkup = Regex("""<!>|<![A-Z_]+(\([^!]*\))?(, *[A-Z_]+(\([^!]*\))?)*!>""")
 
 	/** A box test the compiler's own suite does not run on the JVM. */
-	private val kIgnoredOnJvm = Regex("""(?m)^// IGNORE_BACKEND(_K2)?: .*\bJVM(_IR)?\b""")
+	private val kIgnoredOnJvm = Regex("""(?m)^// (IGNORE_BACKEND(_K2)?|DONT_TARGET_EXACT_BACKEND): .*\bJVM(_IR)?\b""")
 
 	/** Kotlin's hard keywords, which a part of a package name cannot be. */
 	private val kKeywords = setOf("as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
@@ -383,7 +383,14 @@ abstract class IntegrationPart(private val mShard: Int) {
 						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n")
 				}
 			}
-			vGroup.cExtra = vCOnly.map { vGroup.copies.getValue(it) }
+			// Compiled as Kotlin/Native compiles every file: with `kotlin.native.*` imported (`@EagerInitialization`).
+			vGroup.cExtra = vCOnly.map { vFile ->
+				vGroup.copies.getValue(vFile).also { vCopy ->
+					val vText = vCopy.readText()
+					val vAt = Regex("""(?m)^package .*$""").find(vText)?.range?.last ?: -1
+					if (vAt >= 0) vCopy.writeText(vText.substring(0, vAt + 1) + "\nimport kotlin.native.*" + vText.substring(vAt + 1))
+				}
+			}
 			vGroups += vGroup
 		}
 		return vGroups.map { vGroup -> named(vGroup.name, "box") { checkGroup(vGroup) } }

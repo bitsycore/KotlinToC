@@ -1282,6 +1282,11 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
 - 2026-12-05, `PLAN.md` 2.3: the box tests of `objects` (91, passing as they were but `objectLiteral`, whose own cycle
   of two the cycle lint does not see: an object expression made by a method that captures `this`, returned as `Any`
   and kept in a property; it has a `.cycles` file).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `properties` (90). They found: an initializer that never gives a value
+  (`val todo: String = TODO()`) had its result stored (C refused it); and `@EagerInitialization`, Kotlin/Native's,
+  which a test that Kotlin's suite leaves out on the JVM (`DONT_TARGET_EXACT_BACKEND: JVM`, now C only as
+  `IGNORE_BACKEND` is) names without an import, as Native imports `kotlin.native.*` in every file (the harness adds the
+  import to such a test; the platform layer declares the annotation, which changes nothing a program computes).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked
