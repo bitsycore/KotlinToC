@@ -1939,6 +1939,15 @@ class CEmitter(private val mModule: KModule) {
 			val vInt = intPrefix(inExpr.operandType)
 			fun helper(inName: String) = "$vInt$inName(${bare(vLeft)}, ${bare(vRight)})"
 			fun infix(inOp: String) = "($vLeft $inOp $vRight)"
+			// A local compared with itself (`i === i`): its answer, which C compilers refuse to see written as a comparison.
+			// Not for floating-point numbers, where NaN is not equal to itself.
+			val vSame = inExpr.left is KRead && inExpr.right is KRead && (inExpr.left as KRead).local === (inExpr.right as KRead).local &&
+				inExpr.operandType != KPrim.FLOAT && inExpr.operandType != KPrim.DOUBLE
+			if (vSame) when (inExpr.op) {
+				KBinaryOp.EQ, KBinaryOp.LE, KBinaryOp.GE -> return "1"
+				KBinaryOp.NE, KBinaryOp.LT, KBinaryOp.GT -> return "0"
+				else -> {}
+			}
 			return when (inExpr.op) {
 				KBinaryOp.ADD -> if (vInt != null) helper("add") else infix("+")
 				KBinaryOp.SUB -> if (vInt != null) helper("sub") else infix("-")

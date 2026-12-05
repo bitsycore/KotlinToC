@@ -509,6 +509,9 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   of the interface's member (a number the override returns is then one that may be null, for `get` of a `Map<Any, Int>`). Any other member reached through a
   view that erases a type argument throws ClassCastException for an argument the override cannot take: the
   dispatcher checks it, and so do its forms (`__b`, `__m`, `__into`: `wrongClassThrower` copied).
+- **A number compared with an object**: `number == object` is the number's `equals` (the object is a box of that kind
+  holding that value), whatever the object's own `equals` says; `number === object` compares the number's box with
+  the object, which holds only for the boxes kept for booleans and small integers, as on the JVM.
 - **An object cast to a number** (`value as Int`, `value as Int?`) tests the kind of its box and throws a
   ClassCastException the program can catch; only then is it unboxed (an unboxing of a box of another kind ends the
   program, `ktc2_fail_cast`: what an implicit unboxing of an erased value still does).

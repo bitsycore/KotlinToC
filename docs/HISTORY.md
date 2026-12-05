@@ -1275,6 +1275,10 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   field held the object (a leak: the field is read as the object now, never written); an extension property delegated
   to another property of its object (the translation crashed); and a local delegated `var` used from an object
   expression, whose accessor's field had a name C refuses (`function_<set-foo>`).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `functions` (96, passing as they were) and `primitiveTypes` (94). These
+  found: `number == object` called the object's `equals` (an asymmetric one answered for the number: it is the
+  number's `equals` now); `===` between a number and an object was always false, where a boolean or a small integer
+  boxed is the one box kept for it; and `i === i` of a local number was written as a comparison clang refuses.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

@@ -3882,9 +3882,16 @@ internal class BodyBuilder(
 			vLeft is KNull && vRight is KNull -> kTrue
 			// A primitive compared with an Any: box it and compare as objects.
 			// `===` between a primitive and an object: a boxed number is never that object.
+			// A number boxed is the box kept for it when it has one (booleans, small integers, as the JVM keeps them): that one
+			// object; any other box is a new one, which no object given is.
+			inIdentity && (vLeftType is KRefType) != (vRightType is KRefType) && vLeft !is KNull && vRight !is KNull &&
+				(vLeftType is KPrimType || vRightType is KPrimType) ->
+				KRefEquals(spill(coerce(vLeft, KObjType)), spill(coerce(vRight, KObjType)))
 			inIdentity && (vLeftType is KRefType) != (vRightType is KRefType) && vLeft !is KNull && vRight !is KNull -> kFalse
 			vLeftType == KObjType && vRightType is KPrimType -> objectEquals(inCall, inLeft.type, spill(vLeft), coerce(vRight, KObjType))
-			vRightType == KObjType && vLeftType is KPrimType -> objectEquals(inCall, inRight.type, spill(vRight), coerce(vLeft, KObjType))
+			// `number == object` is the number's `equals`, whatever the object's own would say (an `equals` that is not
+			// symmetric): the object is a box of that kind with that value.
+			vRightType == KObjType && vLeftType is KPrimType -> objectEquals(inCall, mImporter.mBuiltIns.anyType, spill(coerce(vLeft, KObjType)), spill(vRight))
 			// Structs compare with their own equals; they have no identity and are never null.
 			// Two values of a `@SimpleEnum` class are two numbers.
 			vLeftType is KStructType && vLeftType == vRightType && mImporter.simpleEnumOf(vLeftType.struct) != null -> {
