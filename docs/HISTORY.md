@@ -1368,6 +1368,11 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   to a fun interface's constructor; `@EagerInitialization` of one property; `FileFailedToInitializeError`; an object
   expression expanded twice; a qualified name without package; and a second unsafe unchecked cast (`PLAN.md` 7). Three
   programs that make cycles of their own have a `.cycles`. `tools/box_one.sh` takes tests of several files.
+- 2026-12-05, Kotlin `2.5.0` in place of `2.5.0-RC` (`gradle/libs.versions.toml`). Between the two tags nothing of the
+  standard library, its tests or Kotlin/Native's runtime changed; of the box tests only some of Wasm's own checks were
+  removed (none taken). The compiler's changes are of Wasm, JavaScript, Compose and Lombok, and one of Kotlin/Native
+  that leaves out the empty initialization of `Number` and `AbstractCollection` (no output changes). ktc2 built and
+  passed the whole suite as it was; `PhasedCompiler.kt` needed nothing.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

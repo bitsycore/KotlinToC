@@ -90,7 +90,7 @@ wrong C), named after it, written before the fix; one that needs a module's sett
 of its own module under `tests/integration/regressions/`. `KTC2_TEST_FILTER=regressions/` checks them all quickly.
 
 - `tests/stdlib/`: tests of the Kotlin standard library itself, unchanged, from
-  `libraries/stdlib/test` of github.com/JetBrains/kotlin at tag `v2.5.0-RC`, the version of
+  `libraries/stdlib/test` of github.com/JetBrains/kotlin at tag `v2.5.0`, the version of
   the library ktc2 compiles (Apache 2.0, the header of each file). They are the best tests
   there are of what the library must do. 156 files, some 2230 tests: every file of `libraries/stdlib/test` but those of JavaScript. They are compiled as the
   library's own tests are: with its opt-ins (`kotlin.ExperimentalUnsignedTypes` and the others
@@ -121,7 +121,7 @@ of its own module under `tests/integration/regressions/`. `KTC2_TEST_FILTER=regr
   reason below. Not run. A test that does not pass has found a difference to fix; the file then
   moves to `tests/stdlib/`.
 
-To take in more: get the tests (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC
+To take in more: get the tests (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0
 https://github.com/JetBrains/kotlin`, then `git sparse-checkout set libraries/stdlib/test`),
 copy files to `tests/stdlib/`, run `KTC2_TEST_FILTER=tests/stdlib/ ./gradlew test --rerun`, and
 read `python tools/failures.py`. A file from another tag than the library's fails on the JVM
@@ -283,7 +283,7 @@ guide in turn (`tools/make_serialization_guide.py` makes it from the repository'
 a format ktc2 does not bundle, or the JDK, are left out, each named in its `module.ktc2.toml`). `basics/*.skip` names the unchecked casts that
 differ (`PLAN.md` section 7, "To decide").
 
-To take in more: `git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin
+To take in more: `git clone --depth 1 --filter=blob:none --sparse -b v2.5.0 https://github.com/JetBrains/kotlin
 build/kotlin-src`, `git sparse-checkout set compiler/testData/codegen/box` in it, then
 `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir> tests/box/<dir>`.
 

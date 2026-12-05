@@ -1420,5 +1420,5 @@ added, a store that now gives up what was there (`<-`), an object put on the sta
 - Options travel from the driver to the compiler plugin as Java system properties
   (`ktc2.outDir`, `ktc2.main`, `ktc2.checks`...): the compiler is not re-entrant, and a
   property left set leaks into the next compilation in the same process, as in the tests.
-- The compiler plugin API of Kotlin is experimental and the version is pinned to a release
-  candidate (`2.5.0-RC`): an upgrade is a task of its own.
+- The compiler plugin API of Kotlin is experimental and the version is pinned (`2.5.0`): an upgrade is a task of its
+  own (`gradle/libs.versions.toml`).

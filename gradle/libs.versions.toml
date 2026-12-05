@@ -10,7 +10,7 @@
 
 [versions]
 # The Kotlin compiler (K2) ktc2 runs, and the standard library it compiles from source.
-kotlin = "2.5.0-RC"
+kotlin = "2.5.0"
 
 [libraries]
 kotlin-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }

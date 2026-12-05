@@ -45,7 +45,7 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 - **Last green push**: `b5c31067` (2026-12-05, every box test of one file): CI green on Linux, macOS, Windows, MSVC and
   AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`). Committed since and green locally (Windows,
   clang, the whole suite): `dd49a9a8`, the box tests of several files.
-- **Kotlin**: ktc2 follows `2.5.0-RC` (`gradle/libs.versions.toml`); `2.5.0` is out (item 0 below).
+- **Kotlin**: ktc2 follows `2.5.0`, the latest release (`gradle/libs.versions.toml`, since 2026-12-05).
 - **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
   standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.
 - **The suite** (`./gradlew test --rerun`, 461 programs and groups, about an hour on Windows):
@@ -78,7 +78,6 @@ compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotli
 
 | # | What | Size | Estimate |
 |---|---|---|---|
-| 0 | Kotlin `2.5.0` (stable, out) in place of `2.5.0-RC`: the compiler, the standard library's sources and tests, the box tests at tag `v2.5.0` | | half a day, and the suite |
 | 1 | Box tests of a language option (`// LANGUAGE:`), the largest part left | 825 tests | 1 to 2 weeks |
 | 2 | Box tests of several modules that need each module compiled apart | 14 pending | 1 to 2 days |
 | 3 | Suspend lambdas of `suspend inline` functions expanded in place | 2 skipped | 2 days |
@@ -92,11 +91,6 @@ compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotli
 
 Everything else Native runs is in. What stays out of the box tests for good: those of another back end only (265),
 those the compiler's suite ignores on Native (75), those of the JVM's API or of full reflection (194), of JavaScript (4).
-
-- [ ] **0. Kotlin 2.5.0** (out since the RC was pinned; the owner's rule: the latest): `kotlin` in
-  `gradle/libs.versions.toml`; the standard library's sources come with it (ktc2's cache, by version); `tests/stdlib`
-  taken again at tag `v2.5.0` (a file of another version fails on the JVM too); the box tests compared with the tag
-  `v2.5.0` (`select_box.py` again, the changed files only); `PhasedCompiler.kt` gone over, as at every Kotlin change.
 
 ### 2.1 The kotlinx libraries: what is left of their own tests (item 7)
 Compared with each library's repository at the pinned tag (2026-12-04; the JVM's, JS's, Wasm's and the build's tests
@@ -119,7 +113,7 @@ C only. Pending (20, each with its reason in `tests/box/pending/`): 14 of severa
 internal intrinsics (`@Volatile`, array elements), a reified type inferred with the JVM's `java.io.Serializable`, and
 an instance of an annotation class of the standard library.
 
-To take more: the clone (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0-RC
+To take more: the clone (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0
 https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set compiler/testData/codegen/box` in
 it), `python -I tools/select_box.py [--several] build/kotlin-src/compiler/testData/codegen/box/<dir> tests/box/<dir>`,
 `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug), the whole suite, a
