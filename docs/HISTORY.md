@@ -1328,6 +1328,29 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   The whole suite crashed once then in kotlinx-coroutines' tests on Windows (an access violation in
   `flow.FlowCancellationTest`, under the load of the suite); three runs of the whole program, thirty of that class, and
   one under AddressSanitizer (`tools/asan.sh`) found nothing. If it comes back, it is a race to look for there.
+- 2026-12-05, `PLAN.md` 2.3: every box test `select_box.py` takes, the last ones at once: `traits`, `operatorConventions`,
+  `extensionProperties`, `secondaryConstructors` and `boxingOptimization` (146), then the 900 or so of the 138 folders
+  left (on the owner's word: take them all, fix what fails). 125 of 147 groups passed as they were. They found: a property
+  initializer of the default value ran after the superclass constructor and wrote the zero back (the JVM and Native
+  leave it out: `DefaultFieldInitializers.kt`); a property of type `Unit` was refused, a call returning nothing given to
+  a field of that type did not compile, `return Unit` from a function of type `Any` returned nothing, `x is Nothing` was
+  not supported, and a call of type `Nothing` by inference that returned went on instead of throwing
+  `KotlinNothingValueException` (`UnitAndNothingValues.kt`); equal string literals in two C files were two objects, a
+  boxed Byte or Short was never the kept one, and `trimIndent()` of a constant was not folded (literals are now one
+  symbol each, weak or `selectany`, named by their text: `SharedConstantsAndBoxes.kt`); `AbstractMutableList.remove` went
+  through `indexOf` instead of the iterator, a `List<Nothing>` answered `indexOf` through its override instead of the
+  bridge's -1, a `fun interface` whose member is `toString` was not the lambda as `Any`'s, a local class had a qualified
+  name, a property reference's text lacked "(Kotlin reflection is not available)" (both checked with Kotlin/Native
+  2.4.21), `typeOf` gave a type parameter that is not reified as a class, `this::x.isInitialized` of an inherited
+  property failed, and a value class over a reference was read as a struct inside its box (`BridgesAndReflectionNames.kt`);
+  `==` of a Double and an Int through type parameters compared numbers, and `b?.x == f()` called `f()` with `b` null
+  (`NumberEqualityEdges.kt`; for a plain variable the JVM calls it and Native does not, ktc2 does as Native); and
+  `@Volatile` was ignored, so a thread waiting on a flag waited forever (a number or Boolean is now sequentially
+  consistent, `KTC2_VOLATILE_LOAD`: `VolatileFlags.kt`). The harness learned `// OPT_IN:`, a call qualified by the
+  file's package (`Foo.bar()`), and the `.skip` of a test compiled in C only; `select_box.py` leaves out
+  `ASSERTIONS_MODE` and `BACKEND_UNDER_TEST`. `boxing/kt84727*` are skipped (`null as T` with T an Int: the unchecked
+  casts of `PLAN.md` 7), `lambda/ifWithReferenceAndLambda` has a `.cycles` (an object that keeps a reference to its own
+  method), and two tests of Native's internal intrinsics (`volatile/`) wait in `box/pending`.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

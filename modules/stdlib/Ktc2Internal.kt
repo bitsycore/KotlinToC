@@ -606,7 +606,7 @@ public class PropertyReference(override val name: String) : kotlin.reflect.KProp
 
 	override fun callBy(args: Map<kotlin.reflect.KParameter, Any?>): Any? = unavailable()
 
-	override fun toString(): String = "property $name"
+	override fun toString(): String = "property $name (Kotlin reflection is not available)"
 }
 
 public fun propertyReference(name: String): Any = PropertyReference(name)
@@ -620,12 +620,15 @@ public external fun className(value: Any): String
 /** The name of the class of [value] as Kotlin/Native gives it at run time (a local class by its function: `box${'$'}Local`); `null` for null. */
 public external fun classShownName(value: Any?): String
 
+/** True when [value] is of a local class or an object expression (one the runtime names by its function). */
+public external fun classIsLocal(value: Any): Boolean
+
 /**
  * `x::class` and `Name::class`: a class as a value. There is no reflection behind it: it knows
  * its name, and two of them are equal when they name the same class. Everything else a
  * `KClass` offers fails.
  */
-public class ClassReference(private val mName: String) : kotlin.reflect.KClass<Any> {
+public class ClassReference(private val mName: String, private val mIsLocal: Boolean = false) : kotlin.reflect.KClass<Any> {
 	/** True when it names an interface (`interfaceReference`): what kotlinx.serialization asks of a class (`isInterface`). */
 	public var isInterfaceClass: Boolean = false
 		private set
@@ -634,7 +637,11 @@ public class ClassReference(private val mName: String) : kotlin.reflect.KClass<A
 
 	// An object expression has no name: null, as on Kotlin/Native (the JVM's names it after its place).
 	override val simpleName: String? get() = mName.substringAfterLast('.').takeIf { it != "<no name provided>" }
-	override val qualifiedName: String? get() = mName
+	// A local class or an object expression has none, as on Kotlin/Native.
+	override val qualifiedName: String? get() = if (mIsLocal) null else mName
+
+	/** The name the runtime's table of types has for the class, local or not. */
+	public val runtimeName: String get() = mName
 
 	override val members: Collection<kotlin.reflect.KCallable<*>> get() = unavailable()
 	override val constructors: Collection<kotlin.reflect.KFunction<Any>> get() = unavailable()
@@ -675,8 +682,14 @@ public fun classReference(name: String): Any = ClassReference(name)
 /** `Name::class` of an interface: a class reference that knows it names one. */
 public fun interfaceReference(name: String): Any = ClassReference(name).also { it.markInterface() }
 
+/** The name the runtime knows [type] by, which a local class has too (its `qualifiedName` is null); for another `KClass`, its qualified name. */
+public fun runtimeNameOf(type: kotlin.reflect.KClass<*>): String = (type as? ClassReference)?.runtimeName ?: type.qualifiedName ?: ""
+
+/** `Name::class` of a local class or an object expression, which has no qualified name. */
+public fun localClassReference(name: String): Any = ClassReference(name, true)
+
 /** `x::class` for an object. */
-public fun classOf(value: Any): Any = ClassReference(className(value))
+public fun classOf(value: Any): Any = ClassReference(className(value), classIsLocal(value))
 
 /** How a data or value class describes a property that is an array: by its content. */
 public fun kotlin_internal_ir_dataClassArrayMemberToString(value: Any?): String = when (arrayKind(value)) {
@@ -803,6 +816,9 @@ private fun annotationValuesEqual(one: Any?, other: Any?): Boolean = when (one) 
 	else -> one == other
 }
 
+/** A call that Kotlin knew could not return (of type `Nothing` by inference) returned. */
+public fun throwNothingValue(): Nothing = throw KotlinNothingValueException()
+
 /** A failed `as` cast of [value] to the class named [target], with Kotlin/Native's message. It keeps nothing of [value]. */
 public fun throwClassCastOf(value: Any?, target: String): Nothing =
 	throw ClassCastException("class ${classShownName(value)} cannot be cast to class $target")
@@ -861,7 +877,7 @@ public abstract class ReferenceMembers(public open val name: String) {
 
 	public fun callBy(args: Map<kotlin.reflect.KParameter, Any?>): Nothing = unavailable()
 
-	override fun toString(): String = "property $name"
+	override fun toString(): String = "property $name (Kotlin reflection is not available)"
 }
 
 /** `::top` or `object::property`: a `KProperty0`, read through [mGetter]. */
@@ -1137,6 +1153,29 @@ public class TypeReference(
 		return vName + vArguments + if (isMarkedNullable) "?" else ""
 	}
 }
+
+/**
+ * A type parameter that is not reified, in what `typeOf` gives (`typeOf<Container<X>>()` in a function of a type parameter
+ * `X`): its name and the class or function that declares it, by which two are equal, as on Kotlin/Native.
+ */
+public class TypeParameterReference(override val name: String, private val mContainer: String, override val variance: kotlin.reflect.KVariance) : kotlin.reflect.KTypeParameter {
+	override val isReified: Boolean get() = false
+	override val upperBounds: List<kotlin.reflect.KType> get() = throw UnsupportedOperationException("Reflection is not available: the bounds of '$name'")
+
+	override fun equals(other: Any?): Boolean = other is TypeParameterReference && name == other.name && mContainer == other.mContainer
+
+	override fun hashCode(): Int = mContainer.hashCode() * 31 + name.hashCode()
+
+	override fun toString(): String = when (variance) {
+		kotlin.reflect.KVariance.IN -> "in $name"
+		kotlin.reflect.KVariance.OUT -> "out $name"
+		else -> name
+	}
+}
+
+/** A [TypeParameterReference]: [variance] 0 invariant, 1 `in`, 2 `out`. */
+public fun typeParameterReference(name: String, container: String, variance: Int): Any =
+	TypeParameterReference(name, container, if (variance == 1) kotlin.reflect.KVariance.IN else if (variance == 2) kotlin.reflect.KVariance.OUT else kotlin.reflect.KVariance.INVARIANT)
 
 /** A [TypeReference]: [arguments] holds KTypeProjections. */
 public fun typeReference(classifier: Any, nullable: Boolean, arguments: Array<Any?>): Any {

@@ -257,9 +257,8 @@ intercepted continuation; and in a state machine, the release of a call's argume
 suspension when a declaration stood in front of the suspension point, so a coroutine resumed inside the call (a
 dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, the combined flows).
 
-Beyond coroutines, the folders `basics`, `when`, `controlStructures`, `classes`, `closures`, `strings`, `dataClasses`,
-`enum`, `ranges`, `inlineClasses`, `callableReference`, `inference`, `bridges`, `delegatedProperty`, `functions`,
-`primitiveTypes`, `objects`, `properties`, `arrays`, `defaultArguments`, `regressions`, `diagnostics`, `innerNested`, `extensionFunctions`, `casts`, `versionOverloads`, `unsignedTypes`, `localClasses`, `funInterface`, `super`, `annotations`, `function`, `smartCasts`, `ieee754` and `delegation` are taken (4,002 files; `PLAN.md` 2.6 lists the next). A file of a folder with a package of its own goes under
+Beyond coroutines, every folder is taken: each file `tools/select_box.py` accepts (5,050 files, 2026-12-05; `PLAN.md`
+2.3 says what it leaves out). A file's `// OPT_IN:` lines become a `@file:OptIn` of its copy. A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. As the compiler's test framework does, the harness
 adds to a file the helpers its directives ask for (`tests/box/directives/<DIRECTIVE>.kt`: `CHECK_TYPE`,

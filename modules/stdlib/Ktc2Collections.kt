@@ -938,12 +938,8 @@ public actual abstract class AbstractMutableList<E> protected actual constructor
 		return true
 	}
 
-	actual override fun remove(element: E): Boolean {
-		val vIndex = indexOf(element)
-		if (vIndex < 0) return false
-		removeAt(vIndex)
-		return true
-	}
+	/** Through [iterator], as on Kotlin/Native and the JVM: a subclass that gives its own iterator decides. */
+	actual override fun remove(element: E): Boolean = super.remove(element)
 
 	actual override fun addAll(elements: Collection<E>): Boolean = addAll(size, elements)
 

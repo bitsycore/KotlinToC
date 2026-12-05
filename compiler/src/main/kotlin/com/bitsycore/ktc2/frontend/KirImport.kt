@@ -1235,6 +1235,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 			val vIsWeak = isWeak(vProperty, vBacking, vType, vFile)
 			val vField = KField(cIdentifier(vProperty.name.asString()), if (vIsWeak) KObjType else vType, vClass, isImmutable = !vProperty.isVar)
 			if (vIsWeak) vField.weakType = vType
+			vField.isVolatile = vType is KPrimType && isVolatile(vProperty, vBacking)
 			vField.isAcyclic = vProperty.annotations.any { it.type.classFqName?.asString() == "ktc2.Acyclic" } ||
 				inClass.kotlinFqName.child(vProperty.name).asString() in mAcyclicByModule
 			inlineSizeOf(vProperty, vBacking, vType, vClass, vFile)?.let { vField.inlineSize = it }
@@ -2052,6 +2053,12 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	// MARK: Properties
 	// ==================
 
+	/** Whether [inProperty] is marked `@Volatile` (`kotlin.concurrent.Volatile`, or the JVM's or Native's own), on it or on its field. */
+	private fun isVolatile(inProperty: IrProperty, inField: IrField): Boolean =
+		(inField.annotations + inProperty.annotations).any { it.type.classFqName?.asString() in kVolatileAnnotations }
+
+	private val kVolatileAnnotations = setOf("kotlin.concurrent.Volatile", "kotlin.jvm.Volatile", "kotlin.native.concurrent.Volatile")
+
 	internal fun globalFor(inField: IrField): KGlobal? {
 		mGlobals[inField]?.let { return it }
 		(inField.parent as? IrFile)?.let { facadeFor(it) }
@@ -2083,8 +2090,9 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	 */
 	private fun declareProperty(inProperty: IrProperty, inUnit: KUnit, inFile: IrFile, inOwner: IrClass? = null): Pair<KGlobal, IrExpression>? {
 		val vBacking = inProperty.backingField ?: return null
-		val vType = kTypeOf(vBacking.type)
-		if (vType == null || vType == KUnitType || vType == KNothingType) {
+		// A property of type `Unit` holds the one `Unit` object, as a field of that type does.
+		val vType = kTypeOf(vBacking.type)?.let { if (it == KUnitType) KObjType else it }
+		if (vType == null || vType == KNothingType) {
 			unsupported(inFile, inProperty, "property type '${vBacking.type.render()}'")
 			return null
 		}
@@ -2092,6 +2100,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 		// Two extension properties of one name (`val O.prop`, `val K.prop`) have a global each.
 		val vGlobal = KGlobal(uniqueName(vScope + cSuffix(inProperty.name.asString())), vType, inUnit)
 		vGlobal.isThreadLocal = isThreadLocal(inProperty)
+		vGlobal.isVolatile = vType is KPrimType && isVolatile(inProperty, vBacking)
 		inUnit.globals += vGlobal
 		mGlobals[vBacking] = vGlobal
 		for (vAccessor in listOfNotNull(inProperty.getter, inProperty.setter)) {
@@ -2573,6 +2582,18 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 					vChanged = true
 				}
 			}
+			// A `fun interface` whose one abstract member is `Any`'s, made abstract again (`override fun toString(): String`):
+			// a lambda converted to it is that member, called as `Any`'s too.
+			if (vAnyMember != null) {
+				for (vClosure in mClosures.toList()) {
+					if (!vClosure.isSam || !isSubtype(vClosure.functionClass, vOwner)) continue
+					val vAbstract = membersOf(vClosure.functionClass).firstOrNull { it.modality == Modality.ABSTRACT && (it == vFunction || overrides(it, vFunction)) } ?: continue
+					if (anyMemberName(vAbstract) != vAnyMember || !sameSignature(vDispatcher.target, vClosure.invoke)) continue
+					if (!mDispatchDone.add(vKey to vClosure.cls)) continue
+					vDispatcher.target.dispatch!! += vClosure.cls to vClosure.invoke
+					vChanged = true
+				}
+			}
 			for (vConcrete in mInstantiated.toList()) {
 				if (!mDispatchDone.add(vKey to vConcrete)) continue
 				val vInfo = mClassInfo[vConcrete] ?: continue
@@ -2698,8 +2719,10 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 		// object of another class the dispatcher itself answers with the default, before it calls the override.
 		val vGuards = vMemberParameters.indices.filter { vIndex ->
 			vDeclaredParameters[vIndex].type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol &&
-				inTarget.params[vIndex + 1].type is KRefType && !vMemberParameters[vIndex].type.isNullable()
+				(vMemberParameters[vIndex].type.isNothing() || inTarget.params[vIndex + 1].type is KRefType && !vMemberParameters[vIndex].type.isNullable())
 		}
+		// An override that takes `Nothing` (`contains(element: Nothing)` of a `List<Nothing>`) takes no value at all: the default, always.
+		val vTakesNothing = vGuards.any { vMemberParameters[it].type.isNothing() }
 		if (vGuards.isEmpty()) return null
 		return mSpecialBridges.getOrPut(inTarget) {
 			// What the dispatcher checks of each argument before the call (its class, its interface) is the override's.
@@ -2721,6 +2744,11 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 				else -> return null
 			}
 			KFunction(uniqueName(inTarget.cName + "__special"), inTarget.unit, vParams, vReturn).also { vBridge ->
+				if (vTakesNothing) {
+					vBridge.body += KReturn(vDefault)
+					inTarget.unit.functions += vBridge
+					return@getOrPut vBridge
+				}
 				for (vIndex in vGuards) {
 					val vParam = vParams[vIndex + 1]
 					vBridge.body += KIf(KRefEquals(KRead(vParam), KNull(vParam.type)), listOf(KReturn(vDefault)), emptyList())

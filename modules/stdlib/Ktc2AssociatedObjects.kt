@@ -22,4 +22,4 @@ public annotation class AssociatedObjectKey
 /** The object associated with this class by an annotation of type [T]; null when there is none. */
 @ExperimentalAssociatedObjects
 public inline fun <reified T : Annotation> KClass<*>.findAssociatedObject(): Any? =
-	ktc2.internal.associatedObject(qualifiedName ?: "", T::class.qualifiedName ?: "")
+	ktc2.internal.associatedObject(ktc2.internal.runtimeNameOf(this), ktc2.internal.runtimeNameOf(T::class))

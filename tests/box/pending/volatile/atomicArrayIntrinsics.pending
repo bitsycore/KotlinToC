@@ -1,0 +1,1 @@
+Kotlin/Native's internal intrinsics on array elements (`IntArray.atomicGet`, `compareAndExchange`, `getAndAdd` of `kotlin.concurrent`, reached through `@Suppress("INVISIBLE_MEMBER")`): not public API, which ktc2's platform layer does not declare. Passes once the platform layer has them (`AtomicIntArray` and its kin are built on them in Native).

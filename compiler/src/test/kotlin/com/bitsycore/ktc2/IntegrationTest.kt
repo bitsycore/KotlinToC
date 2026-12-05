@@ -278,6 +278,9 @@ abstract class IntegrationPart(private val mShard: Int) {
 	/** A box test the compiler's own suite does not run on the JVM. */
 	private val kIgnoredOnJvm = Regex("""(?m)^// (IGNORE_BACKEND(_K2)?|DONT_TARGET_EXACT_BACKEND): .*\bJVM(_IR)?\b""")
 
+	/** What a box test opts in to (`// OPT_IN: kotlin.ExperimentalStdlibApi`). */
+	private val kOptIn = Regex("""(?m)^// OPT_IN: (.*)$""")
+
 	/** The back ends a box test is only for (`// TARGET_BACKEND: NATIVE`). */
 	private val kTargetBackend = Regex("""(?m)^// TARGET_BACKEND: (.*)$""")
 
@@ -390,6 +393,10 @@ abstract class IntegrationPart(private val mShard: Int) {
 						directiveHelpers(vFile)
 					var vCopy = inPackage(vText, vPackage) + "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
 						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n"
+					// What the test opts in to (`// OPT_IN: kotlin.contracts.ExperimentalContracts`), for the whole file.
+					// `kotlin.RequiresOptIn` is the compiler's old switch that allows the annotation itself, not a marker.
+					val vOptIns = kOptIn.findAll(vText).map { it.groupValues[1].trim() }.filter { it != "kotlin.RequiresOptIn" }.map { "$it::class" }.toList()
+					if (vOptIns.isNotEmpty()) vCopy = "@file:OptIn(${vOptIns.joinToString()})\n" + vCopy
 					// Compiled in C only, as Kotlin/Native compiles every file: with `kotlin.native.*` imported (`@EagerInitialization`).
 					if (vFile in vCOnly) {
 						val vAt = Regex("""(?m)^package .*$""").find(vCopy)?.range?.last ?: -1
@@ -450,10 +457,13 @@ abstract class IntegrationPart(private val mShard: Int) {
 		}
 		if (vOwn >= 0) {
 			vLines[vOwn] = "package $vFullPackage"
-			// Its classes named with their package (`a.b.Batch::class`): under the new one.
-			val vQualified = Regex("""(?<![\w.])${Regex.escape(vOwnPackage!!)}\.(?=(?:${vDeclared.joinToString("|")})\b)""")
+			// Its classes, functions and properties named with their package (`a.b.Batch::class`, `Foo.bar()`): under the new one.
+			// Unless the file declares something of the package's name (`val foo` in package `foo`), which `foo.a` then means.
+			val vMembers = Regex("""(?m)^\s*(?:[a-z]+ )*(?:fun|val|var) +(\w+)""").findAll(inText).map { it.groupValues[1] }.toSet()
+			val vNamed = if (vOwnPackage in vMembers || vOwnPackage in vDeclared) vDeclared else vDeclared + vMembers
+			val vQualified = Regex("""(?<![\w.])${Regex.escape(vOwnPackage!!)}\.(?=(?:${vNamed.joinToString("|")})\b)""")
 			return vLines.mapIndexed { vIndex, vLine ->
-				if (vIndex == vOwn || vLine.startsWith("import ") || vDeclared.isEmpty()) vLine else vLine.replace(vQualified, "$vFullPackage.")
+				if (vIndex == vOwn || vLine.startsWith("import ") || vNamed.isEmpty()) vLine else vLine.replace(vQualified, "$vFullPackage.")
 			}.joinToString("\n")
 		}
 		var vInComment = false
@@ -643,7 +653,9 @@ abstract class IntegrationPart(private val mShard: Int) {
 		// The original of each file compiled, by its path as ktc2 writes it in tests.txt.
 		val vOriginals = (inGroup.tests + inGroup.helpers).associateBy { compiled(it).absoluteFile.normalize().invariantSeparatorsPath }
 		// What is left out: the tests each `.skip` names, and every test of a helper.
-		val vExcluded = (inGroup.tests + inGroup.cExtra).flatMap { vFile -> skippedOf(vFile).map { "${compiled(vFile).invariantSeparatorsPath}::$it" } } +
+		// A file compiled in C only may be a copy (a box test's): its `.skip` is beside the file it was made from.
+		val vSourceOfCopy = inGroup.copies.entries.associate { it.value to it.key }
+		val vExcluded = (inGroup.tests + inGroup.cExtra).flatMap { vFile -> skippedOf(vSourceOfCopy[vFile] ?: vFile).map { "${compiled(vFile).invariantSeparatorsPath}::$it" } } +
 			inGroup.helpers.map { "${compiled(it).invariantSeparatorsPath}::*" }
 		// The original of a path of tests.txt: a file of a Native source set is compiled from ktc2's copy under `gen/native/`.
 		fun originalOf(inPath: String): File = vOriginals[inPath] ?: File(inPath.substringAfter("/gen/native/", inPath))

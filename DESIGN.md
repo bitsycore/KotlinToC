@@ -143,7 +143,7 @@ ends what is printed waits for what is printed next, as in the JVM's stream.
 
 | Place | When |
 |---|---|
-| static | string literals, `object`s, enum entries, the boxes of small numbers (-128..127 as `Int` or `Long`, characters below 128, the two Booleans, as the JVM keeps them) |
+| static | string literals, `object`s, enum entries, the boxes of small numbers (every `Byte`, -128..127 as `Short`, `Int` or `Long`, characters below 128, the two Booleans, as the JVM and Kotlin/Native keep them) |
 | the frame | escape analysis shows it does not leave its block: objects, arrays of constant size up to 64 elements, arrays of run-time size up to 256 bytes, strings built from templates up to 128 bytes |
 | inside its owner | a `@Value` or `@Size(n)` field; a `@Struct` anywhere |
 | the caller's frame | a function that returns a new object has a second form, `name__into(slot, ...)`, that builds it in a slot of the caller, when it lets that object go nowhere else: neither itself nor through an object that holds it and goes elsewhere (a job that holds the future it returns, put in a worker's queue, which another thread completes and releases: `regressions/ResultHeldByKept.kt`). A variable that is given such a result again and again while it still holds the one before (`place = place + step`) has two rooms in the frame of its function, and each call builds in the one that holds no object in use (`ktc2_slot_reuse`: the count in the header says so); with both in use the function is handed no room and makes a heap object. A dispatcher has one too when an implementation behind it has: the caller's slot is then room for the largest of the classes they build (a `union`), and the dispatcher marks it for the implementation it calls (`KFunction.slotClasses`); the implementations without such a form return a heap object as before. This is what keeps the iterator of `for (x in list)` in the frame when `list` is a parameter that receives several classes |
@@ -506,7 +506,9 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   override cannot take, without calling it, as the JVM's and Kotlin/Native's bridges do: the dispatcher answers an
   argument of another class or interface (the override's parameters' `boundClass`, `boundInterface`), and a function
   made for the override (`KirImporter.specialBridgeFor`, `__special`) answers a null it does not take, with the default
-  of the interface's member (a number the override returns is then one that may be null, for `get` of a `Map<Any, Int>`). Any other member reached through a
+  of the interface's member (a number the override returns is then one that may be null, for `get` of a `Map<Any, Int>`);
+  an override that takes `Nothing` (`indexOf(element: Nothing)` of a `List<Nothing>`) takes nothing, and its bridge always
+  answers the default. Any other member reached through a
   view that erases a type argument throws ClassCastException for an argument the override cannot take: the
   dispatcher checks it, and so do its forms (`__b`, `__m`, `__into`: `wrongClassThrower` copied).
 - **A number compared with an object**: `number == object` is the number's `equals` (the object is a box of that kind
@@ -567,6 +569,24 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   its constructor (`storeSuperCaptures`): the allocation site fills them only for the class it creates.
   A class that creates a local class declared outside it captures what that class does too, and a
   captured `var` held by an object the code runs on is written through its cell there.
+- **A property initializer of the default value** (`false`, `0`, `0.toByte()`, `null`; not `-0.0`, nor `0` for a
+  boxed `Int?`) is left out, as the JVM and Kotlin/Native do: a value a superclass constructor stored through an
+  override stays (`isDefaultValue` in `lowerInstanceInitializer`). Every object starts zeroed, on the heap, in an
+  arena or in the frame.
+- **`Unit` and `Nothing` as values**: a property of type `Unit`, a field or a global, holds the one `Unit` object; a
+  call that returns nothing given where an object is wanted runs, then gives that object (`coerce`), and so does
+  `return Unit` in a function of an object type. `x is Nothing` is false and `x is Nothing?` a null test. A call of type
+  `Nothing` to a function that does not declare it (`fun <T> f(): T`, `T` inferred as `Nothing`) is followed by
+  `throwNothingValue()`, which throws `KotlinNothingValueException` if it ever returns, as Kotlin does on every back end.
+- **Constants the compiler folds**: `trimIndent()` and `trimMargin()` of a constant are the constant they give
+  (`constantTrim`), so two calls give one object, as Kotlin folds them.
+- **`@Volatile`**: a property of a number or Boolean, global or field, is read and written with `KTC2_VOLATILE_LOAD`
+  and `KTC2_VOLATILE_STORE` (sequentially consistent `__atomic_load` and `__atomic_store`; with MSVC a volatile access
+  between full barriers), so a thread that waits on it sees what was written before it, as in Kotlin. One that holds
+  an object is not yet (`PLAN.md` 2.3).
+- **`==` of numbers**: two numbers of different kinds (only through type parameters, or an `Any` known to be one) are
+  `equals` of their boxes, false; a number that may be null compared with a number computed by a call (`b?.x == f()`)
+  is false when it is null, without the call, as on Kotlin/Native (`lowerEquality`).
 - **The checks of the language** (array and string index, integer division by zero, null
   assertion, casts) throw the Kotlin exceptions. `--checks=abort` makes index and division
   failures end the program instead. An array access in the loop of `for (x in array)`,
@@ -1098,7 +1118,8 @@ Done in the platform layer, worth knowing:
   steps; a call to one is lowered to the platform's of the same name and parameters
   (`kWithoutCoroutine` in `BodyLowering.kt`). They are kept for speed: a coroutine costs an
   object, a boxed element and a `Result` for each element.
-- `typeOf<T>()` is built where it is written, T being reified and so known there: a
+- `typeOf<T>()` is built where it is written, T being reified and so known there (a type parameter that is not reified
+  is a `TypeParameterReference`, a `KTypeParameter` known by its name and where it is declared, as on Kotlin/Native): a
   `TypeReference` of `Ktc2Internal.kt` (its class as `T::class` gives it, the projections of
   its arguments, its nullability), written out and compared as on Kotlin/Native
   (`kotlin.collections.List<kotlin.String>?`). `kotlin.system.exitProcess` is the C library's
@@ -1133,7 +1154,8 @@ Known to differ from the JVM, otherwise:
 - a `HashMap` goes over its entries in the order they were put in, as Kotlin/Native's does;
   the JVM's goes by hash. Kotlin promises neither;
 - of reflection there is a class as a value and `typeOf<T>()`, as on Kotlin/Native, and no more: `x::class` and `Name::class` can be
-  compared, used as keys, asked for `simpleName` and `qualifiedName`, and asked `isInstance`
+  compared, used as keys, asked for `simpleName` and `qualifiedName` (null for a local class or an object
+  expression, which the runtime knows by its `shown` name), and asked `isInstance`
   and `cast` for a class or an interface (`ClassReference` in `Ktc2Internal.kt`, by the names
   the runtime's table of types has for each class: the classes it is and the interfaces they
   implement); everything else a `KClass` offers throws. A property reference knows its name
@@ -1362,8 +1384,10 @@ added, a store that now gives up what was there (`<-`), an object put on the sta
 - `CEmitter` writes a function in the header of its unit, as `static inline`, when its body
   is at most four lines of C and needs nothing but what that header declares (`inHeader`):
   it prints the body once to find out. A body that would need another unit's header, a
-  string or a type id stays in the C file. The names a C file keeps to itself (`lit_3_0`,
-  `is_3_0`) carry the number of the unit, so that `ktc2_all.c`, which includes every C file
+  string or a type id stays in the C file. A string literal is named by its text (`ktc2_lit_` and 128 bits of its
+  SHA-256) and defined in every C file that uses it, weak (`selectany` on Windows) and behind an `#ifndef` of its name:
+  the linker keeps one, so equal literals are one object in the program, as Kotlin's are (`KTC2_SHARED_STRING_LIT`).
+  The names a C file keeps to itself (`is_3_0`) carry the number of the unit, so that `ktc2_all.c`, which includes every C file
   but the runtime (compiled beside it: it includes the system's headers, which a C library's
   own header may partly declare again), compiles.
 - `kotlin.Number` is an abstract class without a class here: the boxed numbers extend it and

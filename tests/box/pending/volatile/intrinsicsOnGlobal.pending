@@ -1,0 +1,1 @@
+Kotlin/Native's internal intrinsics of a `@Volatile` global (`@TypedIntrinsic(IntrinsicType.COMPARE_AND_SET_FIELD)` and its kin, reached through `@Suppress("INVISIBLE_MEMBER")`): not public API, which ktc2's platform layer does not declare. Passes once it has them (`kotlin.concurrent.atomics` is built on them in Native).

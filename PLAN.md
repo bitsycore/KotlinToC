@@ -78,20 +78,23 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 - Not to take: kotlinx-coroutines' `nativeOther/test/Launcher.kt` (Native's entry point that runs tests on a worker,
   through its internal test API, not a test), the build's and integration's tests of each repository.
 
-### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
-5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several
-files, language options or the JVM). 4,002 are in (`super`, `annotations`, `function`, `smartCasts`, `ieee754` and `delegation` the last, 2026-12-05); two pending,
-each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an instance of an annotation class of
-the standard library, whose class ktc2 does not compile); a test the compiler's suite leaves out on
+### 2.3 The box tests: what is left of them
+Every box test `tools/select_box.py` takes (those every back end runs, without several files, language options,
+assertion modes or the JVM) is in since 2026-12-05: 5,050 outside coroutines, the last 900 or so of 138 smaller folders
+taken at once. Four are pending, each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an
+instance of an annotation class of the standard library, whose class ktc2 does not compile; two that use Kotlin/Native's
+internal intrinsics of `@Volatile` and of array elements, which are not public API); a test the compiler's suite leaves out on
 the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
 --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
 compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir>
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
-`error:` and `not supported yet` lines of the log first. Folders by size, the order to take them:
-- [ ] `traits` (31),
-  `operatorConventions` (31), `extensionProperties` (29), `secondaryConstructors` (28), `boxingOptimization` (27),
-  and the some 60 smaller folders (`python -I tools/select_box.py` on the whole `box` directory lists them).
+`error:` and `not supported yet` lines of the log first. What is left:
+- [ ] The box tests `select_box.py` leaves out: those of several files (`// FILE:`, `// MODULE:`, 1,327 outside coroutines, the
+  largest part, which needs the harness to write each file of a test apart), those of a language option
+  (`// LANGUAGE:`) and the assertion modes (`// ASSERTIONS_MODE:`, ktc2's `-ea`). To be counted and ordered first.
+- [ ] `@Volatile` on a property that holds an object: read and written as any other (a number or Boolean is
+  sequentially consistent since 2026-12-05, `KTC2_VOLATILE_LOAD`); it needs the counting's own atomic exchange.
 - [ ] A class declared inside a lambda is named without the lambda's `invoke`: `main$4$1` where Kotlin/Native says
   `main$4$invoke$1` (its default `toString()`, a ClassCastException's message). `LocalClassNames.kt` takes the names of
   the Kotlin compiler's lowering, which Native runs after lambdas are classes; found with `casts` (half a day).

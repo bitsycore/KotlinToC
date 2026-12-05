@@ -1,0 +1,1 @@
+boxTest: `null as T` where T is Int, the result taken as an `Int?`: ktc2 makes an instance of the function for Int, whose result is a C int and cannot be null (it gives 0); Kotlin/Native erases T and keeps the null. The unchecked casts the owner accepted (PLAN.md, section 7).

@@ -1,0 +1,1 @@
+The object keeps in a field a reference to its own method (`this@MethodReferenceNPE::myMethod`), which holds the object: a cycle of the program's own, which Kotlin/Native's collector frees and counting does not.

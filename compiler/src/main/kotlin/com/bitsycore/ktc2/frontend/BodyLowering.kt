@@ -9,7 +9,10 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
+import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.util.fileOrNull
+import org.jetbrains.kotlin.ir.util.parentClassOrNull
 import org.jetbrains.kotlin.ir.util.isInterface
 import org.jetbrains.kotlin.ir.util.kotlinFqName
 import org.jetbrains.kotlin.ir.util.parentAsClass
@@ -1056,6 +1059,11 @@ internal class BodyBuilder(
 			return KIntrinsic("ktc2_unit_object", emptyList(), inTo).also { it.template = "((${if (inTo == KStringType) "ktc2_String" else "ktc2_Obj"}*)&ktc2_unit_object)" }
 		}
 		if (vFrom == inTo || inValue === KUnitValue) return inValue
+		// A call that returns `Unit` where an object is asked for (`holder.unit = f()`): it runs, then gives the one object.
+		if (vFrom == KUnitType && inTo is KRefType) {
+			discard(inValue)
+			return coerce(KUnitValue, inTo)
+		}
 		return when {
 			inTo is KRefType && vFrom is KRefType -> if (inValue is KNull) KNull(inTo) else KRefCast(inValue, inTo)
 			// A struct where an object is needed (Any, an interface, a nullable): it is put in its box.
@@ -1208,8 +1216,9 @@ internal class BodyBuilder(
 		}
 		if (tailCall(inValue)) return
 		if (inValue != null && returnInBranches(inValue)) return
-		if (inValue == null && mReturnsUnitObject) {
-			mBlock += KReturn(unitObject())
+		// `return Unit` in a function of an object type (`fun f(): Any = Unit`) gives the one object too.
+		if (inValue == null && (mReturnsUnitObject || mFunction.returnType is KRefType)) {
+			mBlock += KReturn(coerce(unitObject(), mFunction.returnType))
 			return
 		}
 		if (inValue == null || mFunction.returnType == KUnitType) {
@@ -1348,7 +1357,7 @@ internal class BodyBuilder(
 				KUnitValue
 			}
 		}
-		is IrCall -> unitOfCall(inExpression, lowerCall(inExpression))
+		is IrCall -> unitOfCall(inExpression, nothingValue(inExpression, lowerCall(inExpression)))
 		is IrConstructorCall -> lowerConstructorCall(inExpression)
 		is IrDelegatingConstructorCall -> lowerDelegatingConstructorCall(inExpression)
 		is IrInstanceInitializerCall -> lowerInstanceInitializer(inExpression)
@@ -1374,7 +1383,7 @@ internal class BodyBuilder(
 					spill(coerce(lowerRhs(vResultExpression), mFunction.returnType))
 				}
 				runFinallys { false }
-				mBlock += KReturn(if (vValue == null && mReturnsUnitObject) unitObject() else vValue)
+				mBlock += KReturn(if (vValue == null && (mReturnsUnitObject || mFunction.returnType is KRefType)) coerce(unitObject(), mFunction.returnType) else vValue)
 			} else {
 				val vValue = lowerRhs(inExpression.value)
 				if (vInline.result != null) storeResult(vValue, vInline.result) else discard(vValue)
@@ -1583,6 +1592,12 @@ internal class BodyBuilder(
 		}
 		// A type parameter standing for a reference type is `Any?` here: the test always holds.
 		val vIsNull = isNull(inValue)
+		// No value is a `Nothing`: only null is a `Nothing?`.
+		if (vType.makeNotNull().isNothing()) {
+			if (vType.isMarkedNullable()) return vIsNull
+			discard(inValue)
+			return kFalse
+		}
 		// So is a type parameter nothing here stands for (that of a class around a local object).
 		val vIsUnbound = vType.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
 		if (vType.makeNotNull().isAny() || vIsUnbound) return if (vType.isMarkedNullable()) kTrue else not(vIsNull)
@@ -1950,6 +1965,17 @@ internal class BodyBuilder(
 		val vClass = closed(inType).classOrNull?.owner
 		if (vThrower == null || vClass == null) return failure("throwClassCast", "ktc2_fail_cast")
 		return KEval(KCall(vThrower, listOf(coerce(inValue, KObjType), KStringLit(mImporter.nativeClassName(vClass)))))
+	}
+
+	/**
+	 * A call of type `Nothing` to a function that does not declare it (`fun <T> f(): T` with `T` inferred `Nothing`): when it
+	 * returns, the program throws `KotlinNothingValueException`, as on Kotlin/Native and the JVM.
+	 */
+	private fun nothingValue(inCall: IrCall, inValue: KExpr): KExpr {
+		if (!inCall.type.isNothing() || inCall.symbol.owner.returnType.isNothing()) return inValue
+		val vThrower = mImporter.internalFunction("throwNothingValue")?.let { mImporter.functionFor(it) } ?: return inValue
+		discard(inValue)
+		return KCall(vThrower, emptyList())
 	}
 
 	private fun failure(inThrower: String, inFallback: String): KStmt {
@@ -2505,6 +2531,13 @@ internal class BodyBuilder(
 	private fun fieldTarget(inReceiver: KExpr, inField: KField): KExpr =
 		inField.owner?.let { coerce(inReceiver, KClassType(it)) } ?: inReceiver
 
+	/** [inTarget] as the struct of the value class [inClass] when it is held in its box (a `T` bounded by it, in generic code). */
+	private fun structTarget(inTarget: KExpr, inField: KField, inClass: IrClass?): KExpr {
+		if (inField.owner != null || inTarget.type !is KRefType || inClass == null) return inTarget
+		val vStruct = mImporter.kTypeOf(inClass.defaultType) as? KStructType ?: return inTarget
+		return coerce(inTarget, vStruct)
+	}
+
 	private fun lowerConstructorCall(inCall: IrConstructorCall): KExpr {
 		val vConstructor = inCall.symbol.owner
 		val vOwner = vConstructor.parentAsClass
@@ -2677,6 +2710,9 @@ internal class BodyBuilder(
 						continue
 					}
 					val vField = mImporter.fieldIn((mFunction.params[0].type as? KClassType)?.cls, vBacking) ?: continue
+					// The JVM and Kotlin/Native leave out an initializer of the default value: what a superclass constructor
+					// stored meanwhile, through an override, stays.
+					if (isDefaultValue(vInit, vBacking.type)) continue
 					// A folded cleaner: the property holds the resource `createCleaner` was given.
 					val vValue = mImporter.cleanerOf(vField)?.resource ?: vInit
 					val vSaved = mWeakCaptures
@@ -2696,6 +2732,25 @@ internal class BodyBuilder(
 			}
 		}
 		return KUnitValue
+	}
+
+	/** Whether [inInit] is a constant equal to the initial zero of a field of type [inFieldType]: `null`, `false`, `0`, `0.0` (not `-0.0`), or one converted (`0.toByte()`). */
+	private fun isDefaultValue(inInit: IrExpression, inFieldType: IrType): Boolean {
+		if (inInit is IrConst && inInit.value == null) return true
+		if (!inFieldType.isPrimitiveType()) return false
+		if (inInit is IrCall && inInit.symbol.owner.name.asString().let { it.startsWith("to") && it.length > 2 }
+			&& inInit.arguments.size == 1 && inInit.arguments[0] is IrConst
+			&& inInit.symbol.owner.parentClassOrNull?.defaultType?.isPrimitiveType() == true
+			&& inInit.type.isPrimitiveType()) return isDefaultValue(inInit.arguments[0]!!, inFieldType)
+		if (inInit !is IrConst) return false
+		return when (val vValue = inInit.value) {
+			false -> true
+			is Char -> vValue == '\u0000'
+			is Float -> vValue.toRawBits() == 0
+			is Double -> vValue.toRawBits() == 0L
+			is Number -> vValue.toLong() == 0L
+			else -> false
+		}
 	}
 
 	/**
@@ -2769,7 +2824,7 @@ internal class BodyBuilder(
 		if (vLate == null) erasedFieldRead(inExpression, false)?.let { return it }
 		val vField = mImporter.fieldFor(inExpression.symbol.owner, closed(vReceiver.type))
 			?: return fail(inExpression, "access to the field '${inExpression.symbol.owner.name}' of '${closed(vReceiver.type).render()}'")
-		val vRead = readField(fieldTarget(lowerPure(vReceiver), vField), vField)
+		val vRead = readField(structTarget(fieldTarget(lowerPure(vReceiver), vField), vField, inExpression.symbol.owner.parent as? IrClass), vField)
 		return adapt(if (vLate != null) initialized(vRead, vLate) else vRead, inExpression)
 	}
 
@@ -2989,11 +3044,27 @@ internal class BodyBuilder(
 		return KCall(vTarget, inArguments.mapIndexed { vIndex, vValue -> coerce(vValue, vTarget.params[vIndex].type) })
 	}
 
+	/**
+	 * `"""...""".trimIndent()` and `.trimMargin()` of a constant (with a constant margin): the constant they give, as the
+	 * Kotlin compiler folds them on every back end (two calls give one object). Null for any other call.
+	 */
+	private fun constantTrim(inCall: IrCall, inCallee: IrSimpleFunction): KExpr? {
+		val vName = inCallee.name.asString()
+		if ((vName != "trimIndent" && vName != "trimMargin") || inCallee.parent.kotlinFqName.asString() != "kotlin.text") return null
+		val vText = (inCall.arguments.getOrNull(0) as? IrConst)?.value as? String ?: return null
+		if (vName == "trimIndent") return if (inCall.arguments.size == 1) KStringLit(vText.trimIndent()) else null
+		val vMargin = inCall.arguments.getOrNull(1)
+		val vPrefix = if (vMargin == null) "|" else (vMargin as? IrConst)?.value as? String ?: return null
+		if (vPrefix.isBlank()) return null
+		return KStringLit(vText.trimMargin(vPrefix))
+	}
+
 	private fun lowerCall(inCall: IrCall): KExpr {
 		var vCallee = mImporter.sourceOf(inCall.symbol.owner)
 		// The getter of an atomicfu atomic property reads its field, which holds the atomic in place (as the atomicfu
 		// plugin makes it): what is read from it is the atomic itself, inside its owner.
 		atomicFieldRead(inCall, vCallee)?.let { return it }
+		constantTrim(inCall, vCallee)?.let { return it }
 		// A member of Unit (`toString`, `equals`, `hashCode` of a Unit or Unit? value) is Any's: the Unit object is an object of the runtime.
 		if ((vCallee.parent as? IrClass)?.kotlinFqName?.asString() == "kotlin.Unit") {
 			anyMemberOf(mImporter.mBuiltIns.anyType, vCallee.name.asString(), vCallee.parameters.count { it.kind == IrParameterKind.Regular })?.let { vCallee = it }
@@ -3083,7 +3154,7 @@ internal class BodyBuilder(
 		}
 		// `typeOf<T>()`: built where it is written, from the type T stands for there.
 		if (vOwner == null && vCallee.name.asString() == "typeOf" && vCallee.kotlinFqName.asString() == "kotlin.reflect.typeOf") {
-			val vType = inCall.typeArguments.firstOrNull()?.let { closed(it) } ?: return fail(inCall, "typeOf")
+			val vType = inCall.typeArguments.firstOrNull() ?: return fail(inCall, "typeOf")
 			return adapt(typeValueOf(inCall, vType), inCall)
 		}
 		// `listOf(a, b, c)` is `elements.asList()` unless there is no element, which the call shows: the
@@ -3179,7 +3250,7 @@ internal class BodyBuilder(
 			val vField = vRealProperty?.backingField?.let { mImporter.fieldFor(it, vReceiver) }
 			if (vField != null && vReal.origin == IrDeclarationOrigin.DEFAULT_PROPERTY_ACCESSOR) {
 				if (vReal === vRealProperty.getter) {
-					val vRead = readField(fieldTarget(lowerPure(vArguments[0]!!), vField), vField)
+					val vRead = readField(structTarget(fieldTarget(lowerPure(vArguments[0]!!), vField), vField, vReal.parentAsClass), vField)
 					return adapt(if (vRealProperty.isLateinit) initialized(vRead, vRealProperty.name.asString()) else vRead, inCall)
 				}
 				val vOperands = lowerOperands(listOf(vArguments[0]!!, vArguments[1]!!), inLastMayBeImpure = true)
@@ -3464,7 +3535,7 @@ internal class BodyBuilder(
 		val vStruct = (kType(inType.makeNotNull()) as? KStructType)?.struct
 		return classObject(inElement, vStruct?.let { mImporter.boxFor(it).name }
 			?: vClass?.takeIf { !it.isInterface && it.fileOrNull != null }?.let { mImporter.classFor(it)?.name } ?: vClass?.kotlinFqName?.asString(),
-			vStruct == null && vClass?.isInterface == true)
+			vStruct == null && vClass?.isInterface == true, vClass != null && vStruct == null && vClass.visibility == DescriptorVisibilities.LOCAL)
 	}
 
 	/**
@@ -3472,11 +3543,28 @@ internal class BodyBuilder(
 	 * projections of its arguments, and whether it may be null (`ktc2.internal.TypeReference`).
 	 */
 	private fun typeValueOf(inElement: IrElement, inType: IrType): KExpr {
+		// A type parameter that is not reified is itself, a `KTypeParameter` (its name and where it is declared), as on
+		// Kotlin/Native: not the type this instance of the code was made for. A reified one is the type it stands for.
+		(inType.classifierOrNull as? org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol)?.owner?.let { vParameter ->
+			if (vParameter.isReified) return typeValueOf(inElement, closed(inType))
+			val vReference = mImporter.internalFunction("typeReference")?.let { mImporter.functionFor(it) } ?: return fail(inElement, "typeOf")
+			val vFactory = mImporter.internalFunction("typeParameterReference")?.let { mImporter.functionFor(it) } ?: return fail(inElement, "typeOf")
+			val vVariance = when (vParameter.variance) {
+				org.jetbrains.kotlin.types.Variance.IN_VARIANCE -> 1
+				org.jetbrains.kotlin.types.Variance.OUT_VARIANCE -> 2
+				else -> 0
+			}
+			val vContainer = vParameter.parent.kotlinFqName.asString()
+			val vClassifier = spill(KCall(vFactory, listOf(KStringLit(vParameter.name.asString()), KStringLit(vContainer), KConst(vVariance, kIntType))))
+			val vArgumentsType = vReference.params[2].type as KArrayType
+			val vNone = spill(KArrayNew(KConst(0, kIntType), vArgumentsType))
+			return spill(KCall(vReference, listOf(coerce(vClassifier, vReference.params[0].type), KConst(inType.isMarkedNullable(), kBoolType), vNone)))
+		}
 		val vSimple = inType as? IrSimpleType ?: return fail(inElement, "typeOf of '${inType.render()}'")
-		if (vSimple.classOrNull == null) return fail(inElement, "typeOf of '${inType.render()}', which is not a class")
+		if (closed(vSimple).classOrNull == null) return fail(inElement, "typeOf of '${inType.render()}', which is not a class")
 		val vReference = mImporter.internalFunction("typeReference")?.let { mImporter.functionFor(it) } ?: return fail(inElement, "typeOf")
 		val vProjection = mImporter.internalFunction("typeProjection")?.let { mImporter.functionFor(it) } ?: return fail(inElement, "typeOf")
-		val vClassifier = spill(classValueOf(inElement, vSimple.makeNotNull()))
+		val vClassifier = spill(classValueOf(inElement, closed(vSimple).makeNotNull()))
 		val vArgumentsType = vReference.params[2].type as KArrayType
 		val vArguments = newTemp(vArgumentsType)
 		mBlock += KLet(vArguments, KArrayNew(KConst(vSimple.arguments.size, kIntType), vArgumentsType))
@@ -3499,8 +3587,8 @@ internal class BodyBuilder(
 		return spill(KCall(vReference, listOf(coerce(vClassifier, vReference.params[0].type), KConst(vSimple.isMarkedNullable(), kBoolType), KRead(vArguments))))
 	}
 
-	private fun classObject(inElement: IrElement, inName: String?, inInterface: Boolean = false): KExpr {
-		val vFactory = mImporter.internalFunction(if (inInterface) "interfaceReference" else "classReference")?.let { mImporter.functionFor(it) }
+	private fun classObject(inElement: IrElement, inName: String?, inInterface: Boolean = false, inLocal: Boolean = false): KExpr {
+		val vFactory = mImporter.internalFunction(if (inInterface) "interfaceReference" else if (inLocal) "localClassReference" else "classReference")?.let { mImporter.functionFor(it) }
 		if (vFactory == null || inName == null) return fail(inElement, "class reference")
 		return spill(KCall(vFactory, listOf(KStringLit(inName))))
 	}
@@ -3724,7 +3812,9 @@ internal class BodyBuilder(
 				is IrPropertyReference -> vReference.symbol.owner
 				else -> null
 			}
-			val vBacking = vProperty?.backingField ?: return fail(inCall, vWhat)
+			// `this::bar` in a subclass names the inherited property's fake override, which has no field: the property declared.
+			val vDeclared = if (vProperty?.isFakeOverride == true) vProperty.getter?.resolveFakeOverride()?.correspondingPropertySymbol?.owner else vProperty
+			val vBacking = vDeclared?.backingField ?: return fail(inCall, vWhat)
 			mImporter.globalFor(vBacking)?.let { return not(isNull(spill(KGlobalRead(ensuredFile(it))))) }
 			val vBound = when (vReference) {
 				is IrRichPropertyReference -> vReference.boundValues.firstOrNull()
@@ -3851,6 +3941,12 @@ internal class BodyBuilder(
 		if (vParent == "kotlin.internal.ir" && vOperands.size == 2) {
 			val vOp = kComparisonByName[vName] ?: return fail(inCall, "intrinsic '$vName'")
 			val vSecond = vOperandTypes[1]!!.prim
+			// `==` between numbers of two kinds, which Kotlin allows only through type parameters (`fun <A : Double, B : Any>
+			// eq(a: A, b: B) = a == b`) or an `Any` known to be one: `equals` of their boxes, which a number of another kind never is.
+			if (vName == "EQEQ" && vFirst != vSecond) {
+				vOperands.forEach { discard(it) }
+				return kFalse
+			}
 			val vCommon = if (vFirst == KPrim.CHAR && vSecond == KPrim.CHAR) KPrim.CHAR else promote(vFirst, vSecond)
 			// `==` on two values the compiler does not know to be Float or Double where it is written (a `T`
 			// that stands for Double here) is `equals`: NaN equals NaN, and 0.0 is not -0.0. Where it does
@@ -3953,6 +4049,18 @@ internal class BodyBuilder(
 	//  Equality
 
 	private fun lowerEquality(inCall: IrCall, inLeft: IrExpression, inRight: IrExpression, inIdentity: Boolean): KExpr {
+		// A number that may be null on the left, a number on the right: when the left is null the answer is false, and the
+		// right side is not evaluated, as on Kotlin/Native and the JVM (`b?.x == sideEffect()`).
+		if (!inIdentity && kType(inLeft.type) is KOptType && kType(inRight.type) is KPrimType && inRight !is IrConst && inRight !is IrGetValue) {
+			val vLeft = spill(lowerPure(inLeft))
+			val vResult = newTemp(kBoolType)
+			mBlock += KLet(vResult, kFalse)
+			val vFloatingByEquals = inLeft.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol ||
+				inRight.type.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol || mIrFunction?.origin == IrDeclarationOrigin.GENERATED_DATA_CLASS_MEMBER
+			val vThen = inBlock { mBlock += KSet(vResult, optEquals(inCall, vLeft, spill(lowerPure(inRight)), vFloatingByEquals)) }
+			mBlock += KIf(KOptHas(vLeft), vThen, emptyList())
+			return KRead(vResult)
+		}
 		fun objectRead(inSide: IrExpression): KExpr? = (inSide as? IrGetField)?.takeIf { isUncertain(it.receiver) }?.let { erasedFieldRead(it, true) }
 		val vOperands = if ((inLeft is IrGetField && isUncertain(inLeft.receiver)) || (inRight is IrGetField && isUncertain(inRight.receiver))) {
 			val vFirst = objectRead(inLeft) ?: spill(lowerPure(inLeft))

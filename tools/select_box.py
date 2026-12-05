@@ -15,8 +15,8 @@ for vRoot, _, vFiles in os.walk(vSource):
 		vTarget_ = re.search(r"(?m)^// TARGET_BACKEND: (.*)$", vText)
 		if vTarget_ and "NATIVE" not in vTarget_.group(1): leave("one back end"); continue
 		if re.search(r"(?m)^// (IGNORE_BACKEND|IGNORE_BACKEND_K2|IGNORE_NATIVE)[A-Z_]*: .*(NATIVE|ANY)", vText): leave("ignored on Native"); continue
-		if re.search(r"(?m)^// (DISABLE_NATIVE|LANGUAGE|FULL_JDK|WITH_REFLECT|JVM_TARGET|API_VERSION)", vText): leave("directive"); continue
-		if re.search(r"TailCallOptimizationChecker|kotlin\.coroutines\.jvm|\bjava\.|@JvmStatic|@JvmField|@JvmOverloads|@JvmName", vText): leave("JVM"); continue
+		if re.search(r"(?m)^// (DISABLE_NATIVE|LANGUAGE|FULL_JDK|WITH_REFLECT|JVM_TARGET|API_VERSION|ASSERTIONS_MODE)", vText): leave("directive"); continue
+		if re.search(r"TailCallOptimizationChecker|kotlin\.coroutines\.jvm|\bjava\.|@JvmStatic|@JvmField|@JvmOverloads|@JvmName|BACKEND_UNDER_TEST", vText): leave("JVM"); continue
 		vRelative = os.path.relpath(vPath, vSource)
 		vOut = os.path.join(vTarget, vRelative)
 		os.makedirs(os.path.dirname(vOut), exist_ok=True)

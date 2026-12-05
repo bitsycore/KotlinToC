@@ -68,6 +68,13 @@
 #define ktc2_seldom(condition) __builtin_expect(!!(condition), 0)
 #endif
 
+/* A constant each C file that uses it defines, which the linker keeps once: a string literal of the program. */
+#if defined(_WIN32)
+#define KTC2_SHARED __declspec(selectany)
+#else
+#define KTC2_SHARED __attribute__((weak))
+#endif
+
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
 #include <malloc.h>
@@ -93,6 +100,17 @@ static __inline int ktc2_atomic_replace(uint32_t* address, uint32_t* expected, u
 
 #define ktc2_alloca(size) _alloca(size)
 
+/* A `@Volatile` property of type [type]: read and written in the order of the program, by every thread (sequentially
+   consistent, as Kotlin's `@Volatile` is). Here a volatile access and a full barrier. */
+#if defined(_M_ARM64)
+#define ktc2_full_fence() __dmb(0xB)
+#else
+#define ktc2_full_fence() __faststorefence()
+#endif
+static __inline void ktc2_fence_now(void) { ktc2_full_fence(); }
+#define KTC2_VOLATILE_LOAD(type, lvalue) (ktc2_fence_now(), *(volatile type*)&(lvalue))
+#define KTC2_VOLATILE_STORE(type, lvalue, value) do { type ktc2_v_ = (value); ktc2_full_fence(); *(volatile type*)&(lvalue) = ktc2_v_; ktc2_full_fence(); } while (0)
+
 #else
 
 #define ktc2_atomic_load(address) __atomic_load_n((address), __ATOMIC_RELAXED)
@@ -105,6 +123,11 @@ static __inline int ktc2_atomic_replace(uint32_t* address, uint32_t* expected, u
 #define ktc2_atomic_replace(address, expected, desired) __atomic_compare_exchange_n((address), (expected), (desired), 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)
 
 #define ktc2_alloca(size) __builtin_alloca(size)
+
+/* A `@Volatile` property of type [type]: read and written in the order of the program, by every thread (sequentially
+   consistent, as Kotlin's `@Volatile` is). */
+#define KTC2_VOLATILE_LOAD(type, lvalue) __extension__ ({ type ktc2_v_; __atomic_load(&(lvalue), &ktc2_v_, __ATOMIC_SEQ_CST); ktc2_v_; })
+#define KTC2_VOLATILE_STORE(type, lvalue, value) do { type ktc2_v_ = (value); __atomic_store(&(lvalue), &ktc2_v_, __ATOMIC_SEQ_CST); } while (0)
 
 #endif
 
@@ -810,13 +833,15 @@ typedef struct ktc2_Box {
 
 /*
  * The boxes of the small values exist once, for the whole run of the program, as on the JVM
- * (`Integer.valueOf` and `Long.valueOf` keep -128..127, `Character.valueOf` 0..127, and there
- * are two Booleans): boxing one
+ * and Kotlin/Native (`Integer.valueOf`, `Short.valueOf` and `Long.valueOf` keep -128..127, `Byte.valueOf`
+ * every byte, `Character.valueOf` 0..127, and there are two Booleans): boxing one
  * of them allocates nothing and counting it costs nothing.
  */
 #define KTC2_BOX_CACHE_LOW (-128)
 #define KTC2_BOX_CACHE_SIZE 256
 extern ktc2_Box ktc2_box_cache_boolean[2];
+extern ktc2_Box ktc2_box_cache_byte[KTC2_BOX_CACHE_SIZE];
+extern ktc2_Box ktc2_box_cache_short[KTC2_BOX_CACHE_SIZE];
 extern ktc2_Box ktc2_box_cache_int[KTC2_BOX_CACHE_SIZE];
 extern ktc2_Box ktc2_box_cache_long[KTC2_BOX_CACHE_SIZE];
 extern ktc2_Box ktc2_box_cache_char[KTC2_BOX_CACHE_SIZE / 2];
@@ -831,8 +856,8 @@ extern ktc2_Box ktc2_box_cache_char[KTC2_BOX_CACHE_SIZE / 2];
 	}
 static inline ktc2_Obj* ktc2_box_cached_boolean(bool v) { return &ktc2_box_cache_boolean[v ? 1 : 0].header; }
 static inline ktc2_Obj* ktc2_box_cached_char(uint16_t v) { return v < KTC2_BOX_CACHE_SIZE / 2 ? &ktc2_box_cache_char[v].header : NULL; }
-KTC2_BOX_CACHED_NONE(byte, int8_t)
-KTC2_BOX_CACHED_NONE(short, int16_t)
+static inline ktc2_Obj* ktc2_box_cached_byte(int8_t v) { return &ktc2_box_cache_byte[v - KTC2_BOX_CACHE_LOW].header; }
+KTC2_BOX_CACHED_SIGNED(short, int16_t)
 KTC2_BOX_CACHED_SIGNED(int, int32_t)
 KTC2_BOX_CACHED_SIGNED(long, int64_t)
 KTC2_BOX_CACHED_NONE(float, float)
@@ -989,8 +1014,10 @@ typedef struct ktc2_String {
 	char bytes[];
 } ktc2_String;
 
-/** Defines a static, immortal string object. */
-#define KTC2_STRING_LIT(name, size, length, text) 	static const struct { ktc2_Obj header; int32_t size_; int32_t length_; char bytes[sizeof(text)]; } name = 		{ { KTC2_IMMORTAL, KTC2_TYPE_STRING }, size, length, text }
+/** A literal of the program, an immortal string object: one for one text, whichever C files use it, as Kotlin's literals are. */
+#define KTC2_SHARED_STRING_LIT(name, size, length, text) \
+	KTC2_SHARED const struct { ktc2_Obj header; int32_t size_; int32_t length_; char bytes[sizeof(text)]; } name = \
+		{ { KTC2_IMMORTAL, KTC2_TYPE_STRING }, size, length, text }
 
 #define KTC2_STR(name) ((ktc2_String*)&name)
 
@@ -1101,6 +1128,8 @@ ktc2_String* ktc2_className(ktc2_Obj* object);
 
 /** The name Kotlin/Native gives the class of an object at run time (a local class by its function), `null` for NULL. Owned by the caller. */
 ktc2_String* ktc2_classShownName(ktc2_Obj* object);
+/** Whether [object] is of a local class or an object expression: one with a [ktc2_TypeInfo.shown] name. */
+bool ktc2_classIsLocal(ktc2_Obj* object);
 
 /** Writes a string to stderr, after flushing stdout. */
 void ktc2_printError(ktc2_String* text);

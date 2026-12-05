@@ -1018,8 +1018,11 @@ class CEmitter(private val mModule: KModule) {
 			vState.includes.filter { it !== inUnit && it.name != "ktc2_core" }.forEach { append("#include \"${it.path}.h\"\n") }
 			vState.cHeaders.forEach { append("#include $it\n") }
 			if (vState.literals.isNotEmpty()) append("\n")
+			// Each literal once in the program, whichever files use it: named by its text, kept once by the linker (and by
+			// the guard when the files are compiled as one).
 			vState.literals.forEach { (vText, vName) ->
-				append("KTC2_STRING_LIT($vName, ${utf8Of(vText).size}, ${vText.length}, ${cString(vText)});\n")
+				append("#ifndef $vName\n#define $vName $vName\n")
+				append("KTC2_SHARED_STRING_LIT($vName, ${utf8Of(vText).size}, ${vText.length}, ${cString(vText)});\n#endif\n")
 			}
 			vState.typeTests.forEachIndexed { vIndex, vIds ->
 				append("\nstatic bool is_${vState.tag}$vIndex(const void* object)\n{\n\tif (!object) return false;\n")
@@ -1075,6 +1078,13 @@ class CEmitter(private val mModule: KModule) {
 		val trampolines = LinkedHashMap<String, KTrampoline>()
 		val literals = LinkedHashMap<String, String>()
 		val typeTests = ArrayList<List<String>>()
+	}
+
+	/** The C name of the literal [inText] in every file: from its text (128 bits of SHA-256 of its UTF-16 units), so equal texts are one object. */
+	private fun literalName(inText: String): String {
+		val vUnits = ByteArray(inText.length * 2) { vIndex -> (inText[vIndex / 2].code shr (if (vIndex % 2 == 0) 8 else 0)).toByte() }
+		val vDigest = java.security.MessageDigest.getInstance("SHA-256").digest(vUnits)
+		return "ktc2_lit_" + vDigest.take(16).joinToString("") { "%02x".format(it) }
 	}
 
 	/**
@@ -1444,7 +1454,11 @@ class CEmitter(private val mModule: KModule) {
 				is KSet -> store(localText(inStatement.local), inStatement.value, inStatement.releasesOld, inDepth)
 				is KGlobalSet -> {
 					mState.includes += inStatement.global.unit
-					store(inStatement.global.cName, inStatement.value, inStatement.releasesOld, inDepth)
+					if (inStatement.global.isVolatile) {
+						line(inDepth, "KTC2_VOLATILE_STORE(${cType(inStatement.global.type)}, ${inStatement.global.cName}, ${bare(expr(inStatement.value))});")
+					} else {
+						store(inStatement.global.cName, inStatement.value, inStatement.releasesOld, inDepth)
+					}
 				}
 				is KFieldSet -> {
 					val vField = inStatement.field
@@ -1463,6 +1477,7 @@ class CEmitter(private val mModule: KModule) {
 							val vElement = (vType as KArrayType).element
 							line(inDepth, "ktc2_array_assign((ktc2_Array*)&$vSlot, ${vField.inlineSize}, ${arrayId(vElement)}, sizeof(${cType(vElement)}), ${bare(expr(inStatement.value))});")
 						}
+						vField.isVolatile -> line(inDepth, "KTC2_VOLATILE_STORE(${cType(vType)}, $vSlot, ${bare(expr(inStatement.value))});")
 						else -> store(vSlot, inStatement.value, inStatement.releasesOld, inDepth)
 					}
 				}
@@ -1760,11 +1775,11 @@ class CEmitter(private val mModule: KModule) {
 				is KStructType -> zero(inExpr.type)
 				else -> "NULL"
 			}
-			is KStringLit -> "KTC2_STR(${mState.literals.getOrPut(inExpr.text) { "lit_${mState.tag}${mState.literals.size}" }})"
+			is KStringLit -> "KTC2_STR(${mState.literals.getOrPut(inExpr.text) { literalName(inExpr.text) }})"
 			is KRead -> if (isVoid(inExpr.local.type)) "((void)0)" else localText(inExpr.local)
 			is KGlobalRead -> {
 				mState.includes += inExpr.global.unit
-				inExpr.global.cName
+				if (inExpr.global.isVolatile) "KTC2_VOLATILE_LOAD(${cType(inExpr.global.type)}, ${inExpr.global.cName})" else inExpr.global.cName
 			}
 			is KStaticRead -> {
 				mState.includes += inExpr.static.unit
@@ -1798,6 +1813,7 @@ class CEmitter(private val mModule: KModule) {
 						if (inExpr.needsCopy) "${vType.cls.cName}__clone(&$vSlot)" else "(&$vSlot)"
 					}
 					inExpr.field.inlineSize > 0 -> "((ktc2_Array*)&$vSlot)"
+					inExpr.field.isVolatile -> "KTC2_VOLATILE_LOAD(${cType(vType)}, $vSlot)"
 					else -> vSlot
 				}
 			}

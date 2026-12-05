@@ -202,6 +202,9 @@ class KField(val cName: String, val type: KType, val owner: KClass? = null, val 
 	 */
 	var inlineSize: Int = -1
 
+	/** Set for a `@Volatile` property of a number or Boolean: read and written as Kotlin's `@Volatile` is, in program order for every thread. */
+	var isVolatile: Boolean = false
+
 	val isInline: Boolean get() = inlineSize >= 0
 
 	/**
@@ -500,6 +503,9 @@ class KGlobal(cName: String, val type: KType, val unit: KUnit) {
 
 	/** Set for a property marked `@ThreadLocal` (and the flags of its initialization): each thread has its own. */
 	var isThreadLocal = false
+
+	/** Set for a `@Volatile` property of a number or Boolean: read and written as Kotlin's `@Volatile` is, in program order for every thread. */
+	var isVolatile = false
 }
 
 // ==================

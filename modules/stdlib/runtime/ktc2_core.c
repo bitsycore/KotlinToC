@@ -747,6 +747,8 @@ static void weak_drop(ktc2_Obj* target);
 #define BOX_256(kind, id, value) BOX_128(kind, id, value), BOX_128(kind, id, (value) + 128)
 
 ktc2_Box ktc2_box_cache_boolean[2] = { BOX_1(boolean, KTC2_TYPE_BOX_BOOLEAN, false), BOX_1(boolean, KTC2_TYPE_BOX_BOOLEAN, true) };
+ktc2_Box ktc2_box_cache_byte[KTC2_BOX_CACHE_SIZE] = { BOX_256(byte, KTC2_TYPE_BOX_BYTE, KTC2_BOX_CACHE_LOW) };
+ktc2_Box ktc2_box_cache_short[KTC2_BOX_CACHE_SIZE] = { BOX_256(short, KTC2_TYPE_BOX_SHORT, KTC2_BOX_CACHE_LOW) };
 ktc2_Box ktc2_box_cache_int[KTC2_BOX_CACHE_SIZE] = { BOX_256(int, KTC2_TYPE_BOX_INT, KTC2_BOX_CACHE_LOW) };
 ktc2_Box ktc2_box_cache_long[KTC2_BOX_CACHE_SIZE] = { BOX_256(long, KTC2_TYPE_BOX_LONG, KTC2_BOX_CACHE_LOW) };
 ktc2_Box ktc2_box_cache_char[KTC2_BOX_CACHE_SIZE / 2] = { BOX_128(char, KTC2_TYPE_BOX_CHAR, 0) };
@@ -1928,6 +1930,11 @@ ktc2_String* ktc2_className(ktc2_Obj* object)
 	int32_t size = (int32_t)strlen(name);
 	ktc2_sb_text(&sb, name, size, size);
 	return ktc2_sb_finish(&sb);
+}
+
+bool ktc2_classIsLocal(ktc2_Obj* object)
+{
+	return ktc2_types[object->typeId].shown != NULL;
 }
 
 ktc2_String* ktc2_classShownName(ktc2_Obj* object)
