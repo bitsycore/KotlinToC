@@ -261,6 +261,20 @@ abstract class IntegrationPart(private val mShard: Int) {
 		}
 	}
 
+	/**
+	 * The helpers the compiler's test framework adds to a box test for a directive of its (`// CHECK_TYPE_WITH_EXACT`:
+	 * `checkExactType`), from `tests/box/directives/<DIRECTIVE>.kt`: in the test's own file, since each file has a package
+	 * of its own here.
+	 */
+	private fun directiveHelpers(inFile: File): String {
+		val vDirectives = Regex("""(?m)^// ([A-Z_]+)\s*$""").findAll(inFile.readText()).map { it.groupValues[1] }.toSet()
+		return vDirectives.mapNotNull { File("tests/box/directives/$it.kt").takeIf { vHelper -> vHelper.isFile }?.readText() }
+			.joinToString("") { "\n$it" }
+	}
+
+	/** The markup of a diagnostic in a test of the compiler: `<!NAME!>`, `<!NAME(arguments)!>` and the closing `<!>`. */
+	private val kDiagnosticMarkup = Regex("""<!>|<![A-Z_]+(\([^!]*\))?(, *[A-Z_]+(\([^!]*\))?)*!>""")
+
 	/** A box test the compiler's own suite does not run on the JVM. */
 	private val kIgnoredOnJvm = Regex("""(?m)^// IGNORE_BACKEND(_K2)?: .*\bJVM(_IR)?\b""")
 
@@ -343,7 +357,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 		val vRoot = File("tests/box")
 		val vHelpers = File(vRoot, "helpers").listFiles { vFile -> vFile.extension == "kt" }?.sortedBy { it.name } ?: emptyList()
 		// tests/box/pending holds those that do not pass yet (tests/README.md).
-		val vFolders = vRoot.walkTopDown().onEnter { it.name != "pending" && it.name != "helpers" }.filter { it.isDirectory }
+		val vFolders = vRoot.walkTopDown().onEnter { it.name != "pending" && it.name != "helpers" && it.name != "directives" }.filter { it.isDirectory }
 			.filter { vFolder -> vFolder.listFiles { vFile -> vFile.isFile && vFile.extension == "kt" }?.isNotEmpty() == true }.sortedBy { it.path }.toList()
 		val vGroups = ArrayList<TestGroup>()
 		for (vFolder in vFolders) {
@@ -362,7 +376,9 @@ abstract class IntegrationPart(private val mShard: Int) {
 				vGroup.copies[vFile] = File("build/testmain/box/$vRelative/${vFile.name}").apply {
 					parentFile.mkdirs()
 					// What the compiler's own tests put for each back end: the JVM's annotation, which common code accepts too.
-					val vText = vFile.readText().replace("OPTIONAL_JVM_INLINE_ANNOTATION", "@kotlin.jvm.JvmInline")
+					// Its diagnostics' markup (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`) left out, as the compiler's test framework does.
+					val vText = vFile.readText().replace("OPTIONAL_JVM_INLINE_ANNOTATION", "@kotlin.jvm.JvmInline").replace(kDiagnosticMarkup, "") +
+						directiveHelpers(vFile)
 					writeText(inPackage(vText, vPackage) + "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
 						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n")
 				}

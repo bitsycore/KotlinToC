@@ -1670,9 +1670,6 @@ internal class BodyBuilder(
 				// nothing and a null goes through (an element a channel's segment has let go of, read and never used).
 				// ktc2 holds the number itself: a null is its zero.
 				KSelect(isNull(vValue), KZero(vTo), coerce(vValue, vTo), vTo)
-			} else if (vValue.type == KObjType && (vTo is KPrimType || vTo is KOptType)) {
-				// Unboxing checks the kind of box itself.
-				coerce(vValue, vTo)
 			} else if (vValue.type is KStructType && vTo is KRefType) {
 				coerce(vValue, vTo)
 			} else if (vValue.type is KOptType && vTo is KPrimType) {
@@ -1692,11 +1689,16 @@ internal class BodyBuilder(
 				val vTest = instanceTest(inExpression, vValue, inExpression.typeOperand)
 				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())
 				KUnitValue
-			} else if (vValue.type is KRefType && (vTo is KPrimType || vTo is KOptType) &&
-				inExpression.typeOperand.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
-				// An object cast to a type parameter that is a number here (`bytes as T` in a branch that a `T` of numbers
-				// never takes): it holds only as that number's box, which the unboxing checks.
-				coerce(coerce(vValue, KObjType), vTo)
+			} else if (vValue.type is KRefType && (vTo is KPrimType || vTo is KOptType)) {
+				// An object cast to a number (`text as Int`, or `bytes as T` where `T` is a number here): it holds only as that
+				// number's box. Anything else throws ClassCastException here, before the unboxing, which would end the program.
+				nullCastCheck(inExpression, vValue)
+				val vObject = spill(coerce(vValue, KObjType))
+				val vTest = instanceTest(inExpression, vObject, inExpression.typeOperand.makeNotNull())
+				if (vTest !== kTrue) {
+					mBlock += KIf(not(isNull(vObject)), listOf(KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())), emptyList())
+				}
+				coerce(vObject, vTo)
 			} else if (vValue.type !is KRefType || vTo !is KRefType) {
 				fail(inExpression, "cast to '${inExpression.typeOperand.render()}'")
 			} else {

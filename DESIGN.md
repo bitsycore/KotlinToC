@@ -501,6 +501,9 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   `break` that leaves a `try` with a `finally` runs a copy of the `finally` where it jumps; that copy
   is a region marked `escapesFrom` the `try`'s, written in place, from which an exception goes to the
   handler around that `try`, past the ones whose `finally` blocks have run already.
+- **An object cast to a number** (`value as Int`, `value as Int?`) tests the kind of its box and throws a
+  ClassCastException the program can catch; only then is it unboxed (an unboxing of a box of another kind ends the
+  program, `ktc2_fail_cast`: what an implicit unboxing of an erased value still does).
 - **Casts to a type parameter** (`x as T`) check what the code is made for, `T` as it is there,
   when the value is used, and only what `T`'s bound says when it is dropped (`this as R` as a
   statement), as Kotlin checks where `T` is erased; `T : Any` refuses null. The result of a

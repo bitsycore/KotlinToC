@@ -1259,6 +1259,11 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   (`(::top)()`) and tested as `KProperty`/`KMutableProperty` (its objects implement those interfaces now); a reference
   adapted to `suspend () -> Unit` whose function returns nothing (C returned `void` as an object); and a `var` of an
   `init` block or a property initializer changed by a lambda (not seen as a captured variable).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `inference` (188). The harness adds the helpers of a test's directive
+  (`// CHECK_TYPE_WITH_EXACT`: `checkExactType`, from `tests/box/directives/`) and strips the markup of diagnostics
+  (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`), as the compiler's test framework does. They found an object cast to a
+  number (`it as Int` of a String) the importer refused; an explicit cast of an object to a number now tests the kind
+  of box and throws a catchable ClassCastException (it ended the program: `box/basics/unchecked_cast7` passes).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked
