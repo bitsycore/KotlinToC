@@ -304,7 +304,11 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	 * `FunctionN`, or the `fun interface` it was converted to ([isSam]), whose single abstract
 	 * method is then what [invoke] implements.
 	 */
-	private class Closure(val functionClass: IrClass, val arguments: List<KType>, val cls: KClass, val invoke: KFunction, val isSam: Boolean = false)
+	private class Closure(
+		val functionClass: IrClass, val arguments: List<KType>, val cls: KClass, val invoke: KFunction, val isSam: Boolean = false,
+		/** The `fun interface` type a converted lambda is, with its arguments: where the members it gives a body are found. */
+		val samType: IrType? = null,
+	)
 
 	private val mClosures = ArrayList<Closure>()
 
@@ -315,7 +319,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	private val mReferences = LinkedHashMap<KClass, Reference>()
 
 	/** For each function and the types of what its references hold: the interface all those closures implement. */
-	private val mReferenceKeys = HashMap<Pair<IrFunction, List<KType>>, KInterface>()
+	private val mReferenceKeys = HashMap<Triple<IrFunction, List<KType>, IrClass?>, KInterface>()
 
 	/** The `equals` and `hashCode` of each closure of a reference, made when a dispatcher asks for them. */
 	private val mReferenceMembers = HashMap<Pair<KClass, String>, KFunction>()
@@ -382,15 +386,27 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	 * [inClass] is the closure of a reference to [inTarget], holding [inFields] (the bound receiver, the values a local
 	 * function captures): two references to one function holding equal values are equal, as on the JVM and Kotlin/Native,
 	 * whichever expression made them. Those of one function and the same kinds of values implement one interface, which
-	 * their `equals` tests the other for.
+	 * their `equals` tests the other for. One converted to a `fun interface` [inSam] equals only those converted to it.
 	 */
-	internal fun registerReference(inClass: KClass, inTarget: IrFunction, inFields: List<KField>) {
+	internal fun registerReference(inClass: KClass, inTarget: IrFunction, inFields: List<KField>, inSam: IrClass? = null) {
 		val vName = if (inTarget is IrConstructor) "<init>" else inTarget.name.asString()
-		val vKey = mReferenceKeys.getOrPut(inTarget to inFields.map { it.type }) { KInterface("reference to $vName", "ktc2.internal.reference.$vName") }
+		val vKey = mReferenceKeys.getOrPut(Triple(inTarget, inFields.map { it.type }, inSam)) { KInterface("reference to $vName", "ktc2.internal.reference.$vName") }
 		inClass.interfaces += vKey
 		inClass.referenceName = vName
 		mReferences[inClass] = Reference(vKey, inFields)
 	}
+
+	/** The object that makes a function reference into the `fun interface` [inInterface]: equal to another when the references are. */
+	internal fun registerSamWrapper(inClass: KClass, inInterface: IrClass) {
+		val vName = inInterface.name.asString()
+		val vKey = mSamWrapperKeys.getOrPut(inInterface) { KInterface("reference as $vName", "ktc2.internal.reference.as.$vName") }
+		inClass.interfaces += vKey
+		inClass.referenceName = vName
+		mReferences[inClass] = Reference(vKey, inClass.fields.toList())
+	}
+
+	/** The interface the objects of [registerSamWrapper] of one `fun interface` share. */
+	private val mSamWrapperKeys = HashMap<IrClass, KInterface>()
 
 	internal fun registerClosure(inClass: KClass, inInvoke: KFunction) {
 		fun shared(inType: KType): KType = if (inType is KRefType) KObjType else inType
@@ -498,7 +514,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	 */
 	internal fun registerSam(inClass: KClass, inInvoke: KFunction, inInterface: IrClass, inArguments: List<IrType>) {
 		inClass.interfaces += interfaceFor(inInterface)
-		mClosures += Closure(inInterface, inArguments.map { kTypeOf(canonical(it)) ?: KObjType }, inClass, inInvoke, isSam = true)
+		mClosures += Closure(inInterface, inArguments.map { kTypeOf(canonical(it)) ?: KObjType }, inClass, inInvoke, isSam = true, samType = inInterface.symbol.typeWith(inArguments))
 	}
 
 	// ==================
@@ -2424,7 +2440,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	/** Whether a function value may be seen as [inOwner]: `Any`, a function type, a reference's type. */
 	private fun isSeenAsFunction(inOwner: IrClass): Boolean {
 		val vName = inOwner.kotlinFqName.asString()
-		return isAnyClass(inOwner) || vName.startsWith("kotlin.Function") || vName.startsWith("kotlin.reflect.") || vName.startsWith("kotlin.coroutines.SuspendFunction")
+		return isAnyClass(inOwner) || inOwner.isFun || vName.startsWith("kotlin.Function") || vName.startsWith("kotlin.reflect.") || vName.startsWith("kotlin.coroutines.SuspendFunction")
 	}
 
 	/** The `equals` or `hashCode` ([inName]) of the closure of a reference [inClass]: what it holds, compared or hashed. */
@@ -2522,6 +2538,28 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 					if (!mDispatchDone.add(vKey to vClosure.cls)) continue
 					vDispatcher.target.dispatch!! += vClosure.cls to vClosure.invoke
 					vDispatcher.target.erasedArity?.let { vArity -> if (!vClosure.isSam && !sameSignature(vDispatcher.target, vClosure.invoke)) erasedBridgeFor(vClosure, vArity) }
+					vChanged = true
+				}
+			}
+			// A lambda converted to a `fun interface` seen as that interface or one above it: a member the interface gives a body
+			// (`override fun doStuff() = doStuffInt().toString()`, a private helper of an interface above) runs that body, and
+			// the one abstract member, declared above the interface, is the lambda.
+			if (!isAnyClass(vOwner) && anyMemberName(vFunction) == null) {
+				for (vClosure in mClosures.toList()) {
+					val vSamType = vClosure.samType ?: continue
+					if (!isSubtype(vClosure.functionClass, vOwner)) continue
+					val vMember = membersOf(vClosure.functionClass).firstOrNull { it == vFunction || overrides(it, vFunction) }
+						?: vFunction.takeIf { DescriptorVisibilities.isPrivate(it.visibility) } ?: continue
+					val (vImplementation, vSubst) = resolveMember(vMember, vSamType, vFunction.typeParameters.map { vDispatcher.subst[it.symbol] })
+					val vTarget = if (vImplementation.modality == Modality.ABSTRACT || vImplementation.body == null) {
+						// Seen as the interface itself, the lambda is already its abstract member's implementation.
+						if (vClosure.functionClass == vOwner || !sameSignature(vDispatcher.target, vClosure.invoke)) continue
+						vClosure.invoke
+					} else {
+						functionFor(vImplementation, vSubst) ?: continue
+					}
+					if (!mDispatchDone.add(vKey to vClosure.cls)) continue
+					vDispatcher.target.dispatch!! += vClosure.cls to vTarget
 					vChanged = true
 				}
 			}

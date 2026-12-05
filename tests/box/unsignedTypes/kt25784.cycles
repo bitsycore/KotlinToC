@@ -1,0 +1,1 @@
+The test's own cycle: ByteDelegateTest holds its delegate, a ByteDelegate, which holds `this::uInt`, a reference bound to the ByteDelegateTest. Kotlin/Native's collector frees it; reference counting leaves it to the program (a WeakRef, or the reference made unbound: ByteDelegateTest::uInt).

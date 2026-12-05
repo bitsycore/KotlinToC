@@ -1305,6 +1305,18 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   The harness runs a test meant for other back ends only (`// TARGET_BACKEND: NATIVE`) in C only. Two skipped as
   unchecked casts the owner accepted: `genericLambdaBridgeCast` (it needs Native's `-Xbinary=genericSafeCasts=true`)
   and `objectToPrimitiveWithAssertion` (Native fails it too, but in its optimized build).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `versionOverloads` (40) and `unsignedTypes` (40), passing as they were but
+  `kt25784` (the test's own cycle, through a bound property reference: a `.cycles` file); the JVM's runner now takes a
+  method whose annotations the JVM cannot read (its back end writes `@Deprecated` twice on a version overload) as no
+  test. Then `localClasses` (39) and `funInterface` (39). They found: a local class that creates another local class
+  did not capture what that one captures; an `inner` class of a local class could not write a `var` its outer class
+  captured; a function value made into a `fun interface` was never equal to another (the JVM's wrappers, and Native's
+  since Kotlin 2.4, compare the values they hold); a lambda made into a `fun interface` lacked the members the interface
+  or one below it gives a body (AbstractMethodError); a null function value made into one was wrapped; and a method of
+  `IFoo<in T>`, T an intersection type, had a parameter of type Nothing (`regressions/LocalClassesAndFunInterfaces.kt`).
+  The whole suite once failed on a copy of a box test read cut short (`build/testmain/...`): every process of the suite
+  writes the copies of every group while others compile them. A copy is now written only when its text changed, to a
+  file of its own moved into place (`writeCopy` in `IntegrationTest.kt`).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

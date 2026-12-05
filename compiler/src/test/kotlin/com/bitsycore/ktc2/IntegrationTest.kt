@@ -339,7 +339,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 			for (vFile in vTests + vHelpers) {
 				val vText = vFile.readText()
 				if (kExpect.containsMatchIn(vText)) {
-					vGroup.copies[vFile] = File("build/testmain/stdlib/${vFile.name}").apply { parentFile.mkdirs(); writeText(vText.replace(kExpect, "// (answered in tests/stdlib/support)")) }
+					vGroup.copies[vFile] = File("build/testmain/stdlib/${vFile.name}").apply { writeCopy(this, vText.replace(kExpect, "// (answered in tests/stdlib/support)")) }
 				}
 			}
 			vGroups += vGroup
@@ -384,26 +384,47 @@ abstract class IntegrationPart(private val mShard: Int) {
 					vPart.replace(Regex("[^A-Za-z0-9_]"), "_").let { if (it.first().isDigit()) "_$it" else it }.lowercase().let { if (it in kKeywords) "${it}_" else it }
 				}
 				vGroup.copies[vFile] = File("build/testmain/box/$vRelative/${vFile.name}").apply {
-					parentFile.mkdirs()
 					// What the compiler's own tests put for each back end: the JVM's annotation, which common code accepts too.
 					// Its diagnostics' markup (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`) left out, as the compiler's test framework does.
 					val vText = vFile.readText().replace("OPTIONAL_JVM_INLINE_ANNOTATION", "@kotlin.jvm.JvmInline").replace(kDiagnosticMarkup, "") +
 						directiveHelpers(vFile)
-					writeText(inPackage(vText, vPackage) + "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
-						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n")
+					var vCopy = inPackage(vText, vPackage) + "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
+						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n"
+					// Compiled in C only, as Kotlin/Native compiles every file: with `kotlin.native.*` imported (`@EagerInitialization`).
+					if (vFile in vCOnly) {
+						val vAt = Regex("""(?m)^package .*$""").find(vCopy)?.range?.last ?: -1
+						if (vAt >= 0) vCopy = vCopy.substring(0, vAt + 1) + "\nimport kotlin.native.*" + vCopy.substring(vAt + 1)
+					}
+					writeCopy(this, vCopy)
 				}
 			}
-			// Compiled as Kotlin/Native compiles every file: with `kotlin.native.*` imported (`@EagerInitialization`).
-			vGroup.cExtra = vCOnly.map { vFile ->
-				vGroup.copies.getValue(vFile).also { vCopy ->
-					val vText = vCopy.readText()
-					val vAt = Regex("""(?m)^package .*$""").find(vText)?.range?.last ?: -1
-					if (vAt >= 0) vCopy.writeText(vText.substring(0, vAt + 1) + "\nimport kotlin.native.*" + vText.substring(vAt + 1))
-				}
-			}
+			vGroup.cExtra = vCOnly.map { vGroup.copies.getValue(it) }
 			vGroups += vGroup
 		}
 		return vGroups.map { vGroup -> named(vGroup.name, "box") { checkGroup(vGroup) } }
+	}
+
+	/**
+	 * Writes [inText] to the copy [inFile] of a test, unless it already holds it. Every process of the suite collects the
+	 * groups and writes the same copies while others compile them: a file emptied to be written again was once read cut
+	 * short. A new text goes to a file of its own first, then takes the copy's place at once.
+	 */
+	private fun writeCopy(inFile: File, inText: String) {
+		inFile.parentFile.mkdirs()
+		val vTemporary = File(inFile.parentFile, "${inFile.name}.${ProcessHandle.current().pid()}.tmp")
+		repeat(40) {
+			if (inFile.isFile && runCatching { inFile.readText() }.getOrNull() == inText) return
+			try {
+				vTemporary.writeText(inText)
+				java.nio.file.Files.move(vTemporary.toPath(), inFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+				return
+			} catch (vBusy: java.io.IOException) {
+				// Windows refuses to replace a file another process is replacing or reading: that one may write the same text.
+				vTemporary.delete()
+				Thread.sleep(50)
+			}
+		}
+		error("could not write ${inFile.path}")
 	}
 
 	/**

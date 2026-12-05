@@ -4,6 +4,8 @@ package com.bitsycore.ktc2.frontend
 
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.declarations.IrDeclaration
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrFunction
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
@@ -168,6 +170,14 @@ internal class CaptureAnalysis {
 				val vSuper = expression.symbol.owner.parentAsClass
 				if (vSuper.isLocal && vSuper !in inVisiting) vInherited.addAll(freeVariablesOfClass(vSuper, inVisiting))
 				super.visitDelegatingConstructorCall(expression)
+			}
+
+			// A local class created here, declared outside this class: what it captures is given where it is created.
+			override fun visitConstructorCall(expression: IrConstructorCall) {
+				val vCreated = expression.symbol.owner.parentAsClass
+				val vInside = generateSequence<IrDeclarationParent>(vCreated) { (it as? IrDeclaration)?.parent }.any { it === inClass }
+				if (vCreated.isLocal && !vInside && vCreated !in inVisiting) vInherited.addAll(freeVariablesOfClass(vCreated, inVisiting))
+				super.visitConstructorCall(expression)
 			}
 
 			override fun visitClass(declaration: IrClass) {

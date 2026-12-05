@@ -921,7 +921,7 @@ internal class BodyBuilder(
 			}
 		}
 		val vBindings = vCaptures.mapIndexed { vIndex, vCapture -> Binding(vCapture.declaration, vCaptureFields[vIndex], vCapture.cell, vCapture.invoke) }
-		referenceTarget(inElement, inSam)?.let { mImporter.registerReference(vClass, it, vCaptureFields.toList()) }
+		referenceTarget(inElement)?.let { mImporter.registerReference(vClass, it, vCaptureFields.toList(), inSam?.classOrNull?.owner) }
 		val vLambdas = HashMap(vSet.lambdas)
 		val vSubst = mSubst
 		mImporter.later {
@@ -1332,7 +1332,13 @@ internal class BodyBuilder(
 		is IrSetValue -> {
 			val vLocal = mLocals[inExpression.symbol.owner]
 			val vCell = mCells[inExpression.symbol.owner]
-			if (vLocal == null) {
+			// A captured `var` held by an object the code runs on (an `inner` class of a local class): written through its cell.
+			val vOuter = if (vLocal == null) outerHolder(inExpression.symbol.owner)?.takeIf { it.second != null } else null
+			if (vOuter != null) {
+				val vOuterCell = vOuter.second!!
+				mBlock += KFieldSet(spill(vOuter.first), vOuterCell, coerce(lowerRhs(inExpression.value), vOuterCell.type))
+				KUnitValue
+			} else if (vLocal == null) {
 				fail(inExpression, "assignment to '${inExpression.symbol.owner.name}'")
 			} else if (vCell != null) {
 				mBlock += KFieldSet(KRead(vLocal), vCell, coerce(lowerRhs(inExpression.value), vCell.type))
@@ -3339,7 +3345,7 @@ internal class BodyBuilder(
 		val vSamClass = inSam?.classOrNull?.owner
 		if (vSamClass != null) mImporter.registerSam(vClass, vInvoke, vSamClass, mImporter.argumentsOf(closed(inSam))) else mImporter.registerClosure(vClass, vInvoke)
 		val vBindings = vCaptures.mapIndexed { vIndex, vCapture -> Binding(vCapture.declaration, vClass.fields[vIndex], vCapture.cell, vCapture.invoke) }
-		referenceTarget(inElement, inSam)?.let { mImporter.registerReference(vClass, it, vClass.fields.toList()) }
+		referenceTarget(inElement)?.let { mImporter.registerReference(vClass, it, vClass.fields.toList(), inSam?.classOrNull?.owner) }
 		val vSubst = mSubst
 		mImporter.later { BodyBuilder(mImporter, vInvoke, inFunction, mFile, vSubst).buildClosure(vBindings, inSelf, vLambdas) }
 
@@ -3355,8 +3361,8 @@ internal class BodyBuilder(
 	}
 
 	/** The function a closure made for [inElement] refers to, when it is a function reference given as a function type. */
-	private fun referenceTarget(inElement: IrElement, inSam: IrType?): IrFunction? =
-		if (inSam != null) null else (inElement as? IrRichFunctionReference)?.reflectionTargetSymbol?.owner
+	private fun referenceTarget(inElement: IrElement): IrFunction? =
+		(inElement as? IrRichFunctionReference)?.reflectionTargetSymbol?.owner
 
 	/** `::function`, `value::method`: a closure object forwarding to the function, holding the bound receiver if any. */
 	/**
@@ -3376,7 +3382,9 @@ internal class BodyBuilder(
 		// or COROUTINE_SUSPENDED, as every suspend function here; the function value is then a suspend one, a FunctionN of
 		// one more parameter that takes the continuation too.
 		val vSuspends = vMethod.isSuspend
-		val vParamTypes = vParameters.map { kType(it) ?: return fail(inConversion, vWhat) } + (if (vSuspends) listOf(KObjType) else emptyList())
+		// A parameter closed to Nothing (`IFoo<in T>` of an intersection type) is passed an object all the same.
+		val vParamTypes = vParameters.map { (kType(it) ?: return fail(inConversion, vWhat)).let { vParamType -> if (vParamType == KNothingType) KObjType else vParamType } } +
+			(if (vSuspends) listOf(KObjType) else emptyList())
 		val vReturnType = if (vSuspends) KObjType else kType(vReturn) ?: return fail(inConversion, vWhat)
 		// The function is called as any function value is: through `invoke` of its FunctionN.
 		val vInvokeOwner = mImporter.mBuiltIns.functionN(vParamTypes.size)
@@ -3393,11 +3401,23 @@ internal class BodyBuilder(
 		val vCall = KFunction("${vClass.cName}_invoke", vClass.unit, vParams, vReturnType)
 		vClass.unit.functions += vCall
 		mImporter.registerSam(vClass, vCall, vInterface, mImporter.argumentsOf(vType))
+		// Two function values made into the interface are equal when the values are (`id(::f) == id(::f)`), as the JVM's
+		// wrappers and, since Kotlin 2.4, Kotlin/Native's are.
+		mImporter.registerSamWrapper(vClass, vInterface)
 		BodyBuilder(mImporter, vCall, null, mFile, mSubst).buildReferenceInvoke(vDispatcher, vClass.fields)
 
 		val vObject = newTemp(KClassType(vClass))
-		mBlock += KLet(vObject, KAlloc(vClass))
-		mBlock += KFieldSet(KRead(vObject), vClass.fields[0], vFunction)
+		if (!inConversion.argument.type.isNullable()) {
+			mBlock += KLet(vObject, KAlloc(vClass))
+			mBlock += KFieldSet(KRead(vObject), vClass.fields[0], vFunction)
+			return coerce(KRead(vObject), typeOf(inConversion))
+		}
+		// A function value that may be null (`r: KRunnable? = nullableFunction()`): null stays null.
+		mBlock += KLet(vObject, KNull(KClassType(vClass)))
+		mBlock += KIf(not(isNull(vFunction)), inBlock {
+			mBlock += KSet(vObject, KAlloc(vClass))
+			mBlock += KFieldSet(KRead(vObject), vClass.fields[0], vFunction)
+		}, emptyList())
 		return coerce(KRead(vObject), typeOf(inConversion))
 	}
 

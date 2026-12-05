@@ -557,6 +557,8 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   what that class does, and its constructor stores those values, or the outer object of a
   superclass that is an `inner` class of another class, in the superclass's fields before calling
   its constructor (`storeSuperCaptures`): the allocation site fills them only for the class it creates.
+  A class that creates a local class declared outside it captures what that class does too, and a
+  captured `var` held by an object the code runs on is written through its cell there.
 - **The checks of the language** (array and string index, integer division by zero, null
   assertion, casts) throw the Kotlin exceptions. `--checks=abort` makes index and division
   failures end the program instead. An array access in the loop of `for (x in array)`,
@@ -1215,7 +1217,11 @@ nearly every function; this is the map.
   mangled parameter types, instantiations get `__` and the mangled type arguments
   (`kotlin_collections_ArrayList__Any_get`); `uniqueName` settles what is left.
 - `dispatcherFor` makes the function that switches on the type id for a virtual or interface
-  call; closures and `fun interface` objects are registered so that `invoke` dispatches to them.
+  call; closures and `fun interface` objects are registered so that `invoke` dispatches to them. A lambda
+  made into a `fun interface` is that interface's one abstract member; the members the interface, or one
+  above it, gives a body (and its private helpers) dispatch to those bodies for it. A function value made
+  into one is held by a wrapper, made only when the value is not null, equal to another wrapper of the same
+  interface when the values are (`registerSamWrapper`), as the JVM's are.
 - `sourceOf` swaps a function of the stdlib jar for its source; `internalFunction` finds a
   function of the platform layer's `ktc2.internal` package by name; `runtime` declares a
   function implemented in `ktc2_core.c`.

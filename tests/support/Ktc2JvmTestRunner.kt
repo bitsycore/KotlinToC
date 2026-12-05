@@ -46,7 +46,16 @@ private fun classOf(inName: String): Class<*>? {
 	}
 }
 
-private fun Method.isMarked(inAnnotation: Class<out Annotation>): Boolean = isAnnotationPresent(inAnnotation)
+/**
+ * True when the method has [inAnnotation]. A method whose annotations the JVM cannot read (the JVM's back end writes
+ * `@Deprecated` twice on a version overload next to a hand-written one, `box/versionOverloads/handWrittenDeprecated`)
+ * is not a test.
+ */
+private fun Method.isMarked(inAnnotation: Class<out Annotation>): Boolean = try {
+	isAnnotationPresent(inAnnotation)
+} catch (vBad: java.lang.annotation.AnnotationFormatError) {
+	false
+}
 
 /** The methods of [inClass] and of its superclasses, the nearest first, one for each name. */
 private fun methodsOf(inClass: Class<*>): List<Method> {
