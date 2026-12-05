@@ -80,19 +80,21 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 
 ### 2.3 The rest of the box tests (1 to 3 weeks, folder by folder)
 5,058 box tests outside coroutines are taken by `tools/select_box.py` (those every back end runs, without several
-files, language options or the JVM). 3,531 are in (`innerNested` the last, 2026-12-05); one pending, with its reason (a reified type inferred with
+files, language options or the JVM). 3,628 are in (`extensionFunctions` and `casts` the last, 2026-12-05); one pending, with its reason (a reified type inferred with
 the JVM's `java.io.Serializable`); a test the compiler's suite leaves out on
-the JVM (`// IGNORE_BACKEND: JVM`) runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
+the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
 --sparse -b v2.5.0-RC https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set
 compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotlin-src/compiler/testData/codegen/box/<dir>
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
 `error:` and `not supported yet` lines of the log first. Folders by size, the order to take them:
-- [ ] `extensionFunctions` (49),
-  `casts` (48), `versionOverloads` (40), `unsignedTypes` (40), `localClasses` (39), `funInterface` (39), `super` (38),
+- [ ] `versionOverloads` (40), `unsignedTypes` (40), `localClasses` (39), `funInterface` (39), `super` (38),
   `annotations` (38), `function` (36), `smartCasts` (35), `ieee754` (35), `delegation` (35), `traits` (31),
   `operatorConventions` (31), `extensionProperties` (29), `secondaryConstructors` (28), `boxingOptimization` (27),
   and the some 60 smaller folders (`python -I tools/select_box.py` on the whole `box` directory lists them).
+- [ ] A class declared inside a lambda is named without the lambda's `invoke`: `main$4$1` where Kotlin/Native says
+  `main$4$invoke$1` (its default `toString()`, a ClassCastException's message). `LocalClassNames.kt` takes the names of
+  the Kotlin compiler's lowering, which Native runs after lambdas are classes; found with `casts` (half a day).
 
 ### 2.4 ktc2's own tests as assertions (2 days)
 - [ ] `tests/ktc2/` (146 files): more of what must hold everywhere as assertions, where a test now only prints and is

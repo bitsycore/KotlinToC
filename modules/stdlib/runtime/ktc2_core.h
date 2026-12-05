@@ -1099,6 +1099,9 @@ bool ktc2_classIsInstance(ktc2_Obj* object, ktc2_String* name);
 /** The Kotlin name of the class of an object: `x::class`. Owned by the caller. */
 ktc2_String* ktc2_className(ktc2_Obj* object);
 
+/** The name Kotlin/Native gives the class of an object at run time (a local class by its function), `null` for NULL. Owned by the caller. */
+ktc2_String* ktc2_classShownName(ktc2_Obj* object);
+
 /** Writes a string to stderr, after flushing stdout. */
 void ktc2_printError(ktc2_String* text);
 

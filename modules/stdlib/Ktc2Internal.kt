@@ -617,6 +617,9 @@ public external fun classIsInstance(value: Any, name: String): Boolean
 /** The Kotlin name of the class of [value], as the runtime's table of types has it. */
 public external fun className(value: Any): String
 
+/** The name of the class of [value] as Kotlin/Native gives it at run time (a local class by its function: `box${'$'}Local`); `null` for null. */
+public external fun classShownName(value: Any?): String
+
 /**
  * `x::class` and `Name::class`: a class as a value. There is no reflection behind it: it knows
  * its name, and two of them are equal when they name the same class. Everything else a
@@ -712,6 +715,10 @@ public fun throwUninitialized(name: String): Nothing =
 
 /** A failed `as` cast. */
 public fun throwClassCast(): Nothing = throw ClassCastException()
+
+/** A failed `as` cast of [value] to the class named [target], with Kotlin/Native's message. It keeps nothing of [value]. */
+public fun throwClassCastOf(value: Any?, target: String): Nothing =
+	throw ClassCastException("class ${classShownName(value)} cannot be cast to class $target")
 
 /** An array made with a negative size: IllegalArgumentException, as on Kotlin/Native (the JVM: NegativeArraySizeException). */
 public fun throwNegativeArraySize(size: Int): Nothing = throw IllegalArgumentException()

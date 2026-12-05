@@ -525,6 +525,13 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
   arrays know their type and refuse every such cast).
+- **A failed cast's message** is Kotlin/Native's, "class A cannot be cast to class B" (`throwClassCastOf`): A is
+  the class of the value at run time (`ktc2_classShownName`), B the class cast to, named by the importer
+  (`nativeClassName`), a local class by its function (`main$Local`) as `LocalClassNames` names it. `x as Nothing`
+  throws NullPointerException for null and ClassCastException for anything else. A C address (`NativePtr`,
+  `CPointer`) is of every address type: its casts and type tests only ask whether it is null. A number cast to a
+  number of another kind is its box cast (ClassCastException); `x as (T & Any)`, and `x as T` where `T : Any`, refuse
+  null whatever `T` stands for.
 - **A property delegated to the object itself** (`val s: String by this`) keeps nothing in its delegate field, which
   would hold the object (a cycle of one): the field is read as the object (`isDelegatedToItself` in `BodyLowering`).
   The global of a top-level property has a name of its own even when another of the package has the same name (two

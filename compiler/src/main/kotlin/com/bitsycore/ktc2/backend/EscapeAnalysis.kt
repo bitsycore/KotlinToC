@@ -225,7 +225,7 @@ class EscapeAnalysis(private val mModule: KModule) {
 	 */
 	private val kKeepNothing = setOf(
 		"ktc2_monitorEnter", "ktc2_monitorExit", "ktc2_monitorWait", "ktc2_monitorNotifyAll",
-		"ktc2_atomicIntCell", "ktc2_atomicLongCell", "ktc2_identityHashCode",
+		"ktc2_atomicIntCell", "ktc2_atomicLongCell", "ktc2_identityHashCode", "ktc2_classShownName",
 	)
 
 	/** Functions of the runtime that keep what they are given to hold, but not the atomic (the first argument) that holds it. */

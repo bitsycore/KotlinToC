@@ -1295,6 +1295,16 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   stored what the superclass reads (its outer object, its captured values): the allocation site fills them only for the
   class it creates. The constructor's call of its superclass's stores them now, and a local class captures what its
   local superclass captured (`regressions/SuperclassCaptures.kt`).
+- 2026-12-05, `PLAN.md` 2.3: the box tests of `extensionFunctions` (49, passing as they were) and `casts` (48). These
+  found: a failed cast's ClassCastException had no message, where Kotlin/Native's says "class A cannot be cast to class
+  B", each named as Native names it at run time (`classShownName`, `throwClassCastOf`); a cast to `Nothing`, and the
+  casts and type tests of C addresses (`null as NativePtr?`, `p is COpaquePointer`), were refused
+  (`integration/native/CastsLikeNative.kt`, its `.expected` printed by Kotlin/Native); a number cast to a number of
+  another kind (`it as Byte` of an Int) and `Unit as? Any` were refused; `null as T` where `T : Any` is a number gave
+  its zero and `t as (T & Any)` let null through, where both throw NullPointerException (`regressions/CastEdges.kt`).
+  The harness runs a test meant for other back ends only (`// TARGET_BACKEND: NATIVE`) in C only. Two skipped as
+  unchecked casts the owner accepted: `genericLambdaBridgeCast` (it needs Native's `-Xbinary=genericSafeCasts=true`)
+  and `objectToPrimitiveWithAssertion` (Native fails it too, but in its optimized build).
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

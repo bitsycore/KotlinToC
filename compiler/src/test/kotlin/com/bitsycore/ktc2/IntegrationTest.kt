@@ -278,6 +278,16 @@ abstract class IntegrationPart(private val mShard: Int) {
 	/** A box test the compiler's own suite does not run on the JVM. */
 	private val kIgnoredOnJvm = Regex("""(?m)^// (IGNORE_BACKEND(_K2)?|DONT_TARGET_EXACT_BACKEND): .*\bJVM(_IR)?\b""")
 
+	/** The back ends a box test is only for (`// TARGET_BACKEND: NATIVE`). */
+	private val kTargetBackend = Regex("""(?m)^// TARGET_BACKEND: (.*)$""")
+
+	/** True for a box test the JVM does not run: left out there, or meant only for back ends that are not the JVM. */
+	private fun isNotForJvm(inText: String): Boolean {
+		if (kIgnoredOnJvm.containsMatchIn(inText)) return true
+		val vTargets = kTargetBackend.findAll(inText).map { it.groupValues[1] }.toList()
+		return vTargets.isNotEmpty() && vTargets.none { Regex("""\bJVM(_IR)?\b""").containsMatchIn(it) }
+	}
+
 	/** Kotlin's hard keywords, which a part of a package name cannot be. */
 	private val kKeywords = setOf("as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
 		"null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while")
@@ -365,7 +375,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 			val (vAllTests, vOthers) = split(vFiles) ?: continue
 			// A test the compiler's own suite leaves out on the JVM (`// IGNORE_BACKEND: JVM`, what the JVM's front end refuses)
 			// is compiled in C only, decided by its own `box()`, as Kotlin/Native's runtime tests are.
-			val (vCOnly, vTests) = vAllTests.partition { kIgnoredOnJvm.containsMatchIn(it.readText()) }
+			val (vCOnly, vTests) = vAllTests.partition { isNotForJvm(it.readText()) }
 			val vRelative = vFolder.relativeTo(vRoot).invariantSeparatorsPath
 			val vGroup = TestGroup("box/$vRelative", vFolder, "box-" + vRelative.replace('/', '-'), vTests, vOthers + vHelpers)
 			// Each file in a package of its own (they all declare `box()`), with a test that calls it: as its `main` did.

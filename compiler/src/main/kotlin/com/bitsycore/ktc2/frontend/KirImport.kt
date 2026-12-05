@@ -511,6 +511,12 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	/** A function of `ktc2.internal`, which library calls without a Kotlin body are redirected to. */
 	internal fun internalFunction(inName: String): IrSimpleFunction? = mInternal[inName]
 
+	/** The name Kotlin/Native gives [inClass] at run time: its qualified name, or for a local class the one of its function. */
+	internal fun nativeClassName(inClass: IrClass): String {
+		val vPackage = inClass.getPackageFragment().packageFqName.asString()
+		return localNames[inClass]?.let { if (vPackage.isEmpty()) it else "$vPackage.$it" } ?: inClass.kotlinFqName.asString()
+	}
+
 	/**
 	 * True for the members of the collections that Kotlin's bridges answer, rather than fail, when
 	 * given an argument their element type does not admit: `contains` and `containsAll`, `indexOf`

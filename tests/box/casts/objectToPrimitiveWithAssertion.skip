@@ -1,0 +1,1 @@
+boxTest: `1L as T` with T = Int?, read as an Int: it passes only where an optimizer drops the check (Kotlin/Native ignores it in its DEBUG and NO optimization modes, where it fails as here); ktc2 checks a cast to a type parameter that is a number here and throws ClassCastException. The unchecked casts the owner accepted (PLAN.md, section 7).

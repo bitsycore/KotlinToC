@@ -1930,6 +1930,15 @@ ktc2_String* ktc2_className(ktc2_Obj* object)
 	return ktc2_sb_finish(&sb);
 }
 
+ktc2_String* ktc2_classShownName(ktc2_Obj* object)
+{
+	if (object == NULL) return new_string("null", 4, 4);
+	const char* shown = ktc2_types[object->typeId].shown;
+	if (shown == NULL) return ktc2_className(object);
+	int32_t size = (int32_t)strlen(shown);
+	return new_string(shown, size, size);
+}
+
 ktc2_String* ktc2_any_toString(ktc2_Obj* object)
 {
 	if (object->typeId == KTC2_TYPE_STRING) return ktc2_retain(object);

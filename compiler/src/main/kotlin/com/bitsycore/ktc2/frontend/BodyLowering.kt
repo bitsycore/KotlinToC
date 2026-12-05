@@ -128,7 +128,7 @@ internal class BodyBuilder(
 			vCallee?.returnType?.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
 			val vValue = spill(inValue)
 			val vTest = instanceTest(inExpression, vValue, inExpression.type.makeNotNull())
-			if (vTest !== kTrue) mBlock += KIf(not(isNull(vValue)), listOf(KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())), emptyList())
+			if (vTest !== kTrue) mBlock += KIf(not(isNull(vValue)), listOf(KIf(not(vTest), listOf(castFailure(vValue, inExpression.type)), emptyList())), emptyList())
 			return coerce(vValue, vExpected)
 		}
 		return coerce(inValue, vExpected)
@@ -1554,6 +1554,8 @@ internal class BodyBuilder(
 			val vTargetName = vType.classOrNull?.owner?.kotlinFqName?.asString()
 			return if (vTargetName == "kotlin.Unit" || vTargetName == "kotlin.Any") kTrue else kFalse
 		}
+		// A C address is of any address type it is tested against: only null may not be.
+		if (inValue.type == KPtrType) return if (vType.isMarkedNullable()) kTrue else not(isNull(inValue))
 		if (inValue.type !is KRefType) return fail(inElement, "type test on a value of type '${inType.render()}'")
 		// A String is a CharSequence and a Comparable.
 		if (inValue.type == KStringType) {
@@ -1599,6 +1601,13 @@ internal class BodyBuilder(
 		// A type parameter may stand for a nullable type: only a type that is written out says no to null.
 		val vType = closed(inExpression.typeOperand)
 		if (inExpression.typeOperand.isMarkedNullable()) return
+		// `T & Any`: never null, whatever T stands for.
+		val vDefinitelyNotNull = (inExpression.typeOperand as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL
+		if (vDefinitelyNotNull) {
+			val vIsNull = isNull(inValue)
+			if (vIsNull !== kFalse) mBlock += KIf(vIsNull, listOf(failure("throwNullPointer", "ktc2_fail_null")), emptyList())
+			return
+		}
 		// A type parameter all of whose bounds are not null (`T : Any`) is not null either, whatever it stands for here.
 		val vParameter = (inExpression.typeOperand.classifierOrNull as? org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol)?.owner
 		if (vParameter != null && vParameter.superTypes.any { it.isNullable() }) return
@@ -1652,6 +1661,27 @@ internal class BodyBuilder(
 		IrTypeOperator.CAST -> if (typeOf(inExpression) == KNothingType && inExpression.typeOperand.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
 			// A cast to a type parameter that stands for `Nothing` here (`Result<Nothing>.getOrElse`): no test, as for any type parameter.
 			lowerRhs(inExpression.argument)
+		} else if (typeOf(inExpression) == KNothingType) {
+			// `x as Nothing`: no value is one. Null throws NullPointerException, anything else ClassCastException.
+			val vValue = spill(lowerPure(inExpression.argument)).let { if (it.type is KRefType || it.type == KPtrType) it else spill(coerce(it, KObjType)) }
+			if (inExpression.typeOperand.isMarkedNullable()) {
+				mBlock += KIf(not(isNull(vValue)), listOf(castFailure(vValue, inExpression.typeOperand)), emptyList())
+			} else {
+				mBlock += KIf(isNull(vValue), listOf(failure("throwNullPointer", "ktc2_fail_null")), listOf(castFailure(vValue, inExpression.typeOperand)))
+			}
+			KUnitValue
+		} else if (typeOf(inExpression) == KPtrType) {
+			// A C address cast to an address type: only null can fail, cast to a type that is not nullable.
+			val vValue = if (inExpression.argument.type.isNullableNothing()) {
+				discard(lowerRhs(inExpression.argument))
+				KNull(KPtrType)
+			} else {
+				spill(lowerPure(inExpression.argument))
+			}
+			if (vValue.type != KPtrType) fail(inExpression, "cast to '${inExpression.typeOperand.render()}'") else {
+				nullCastCheck(inExpression, vValue)
+				vValue
+			}
 		} else {
 			val vTo = typeOf(inExpression)
 			// A struct cast to anything but its own type is cast as the object it would be.
@@ -1662,6 +1692,8 @@ internal class BodyBuilder(
 					// A number, or one that may be null, cast to a type of objects, or to a value class it is not (`value as
 					// UByteArray` where `value: T` is a number here): its box, which the test of the type then refuses.
 					(it.type is KPrimType || it.type is KOptType) && (vTo is KRefType || vTo is KStructType) -> spill(coerce(it, KObjType))
+					// A number cast to a number of another kind (`it as Byte` of an Int): its box, which is not one.
+					(it.type is KPrimType || it.type is KOptType) && (vTo is KPrimType || vTo is KOptType) && primOf(it.type) != primOf(vTo) -> spill(coerce(it, KObjType))
 					else -> it
 				}
 			}
@@ -1670,7 +1702,8 @@ internal class BodyBuilder(
 			} else if (vValue.type == KObjType && vTo is KPrimType && inExpression.typeOperand.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
 				// An unchecked cast to a type parameter that is a number here: Kotlin/Native's generics are erased, so it checks
 				// nothing and a null goes through (an element a channel's segment has let go of, read and never used).
-				// ktc2 holds the number itself: a null is its zero.
+				// ktc2 holds the number itself: a null is its zero. A type parameter that cannot be null (`T : Any`) refuses it.
+				nullCastCheck(inExpression, vValue)
 				KSelect(isNull(vValue), KZero(vTo), coerce(vValue, vTo), vTo)
 			} else if (vValue.type is KStructType && vTo is KRefType) {
 				coerce(vValue, vTo)
@@ -1683,13 +1716,13 @@ internal class BodyBuilder(
 			} else if (vValue.type is KRefType && vTo is KStructType) {
 				nullCastCheck(inExpression, vValue)
 				val vTest = instanceTest(inExpression, vValue, inExpression.typeOperand)
-				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())
+				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(castFailure(vValue, inExpression.typeOperand)), emptyList())
 				coerce(vValue, vTo)
 			} else if (vValue.type is KRefType && vTo == KUnitType) {
 				// `x as Unit`: x has to be the Unit object.
 				nullCastCheck(inExpression, vValue)
 				val vTest = instanceTest(inExpression, vValue, inExpression.typeOperand)
-				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())
+				if (vTest !== kTrue) mBlock += KIf(not(vTest), listOf(castFailure(vValue, inExpression.typeOperand)), emptyList())
 				KUnitValue
 			} else if (vValue.type is KRefType && (vTo is KPrimType || vTo is KOptType)) {
 				// An object cast to a number (`text as Int`, or `bytes as T` where `T` is a number here): it holds only as that
@@ -1698,7 +1731,7 @@ internal class BodyBuilder(
 				val vObject = spill(coerce(vValue, KObjType))
 				val vTest = instanceTest(inExpression, vObject, inExpression.typeOperand.makeNotNull())
 				if (vTest !== kTrue) {
-					mBlock += KIf(not(isNull(vObject)), listOf(KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())), emptyList())
+					mBlock += KIf(not(isNull(vObject)), listOf(KIf(not(vTest), listOf(castFailure(vObject, inExpression.typeOperand)), emptyList())), emptyList())
 				}
 				coerce(vObject, vTo)
 			} else if (vValue.type !is KRefType || vTo !is KRefType) {
@@ -1711,16 +1744,22 @@ internal class BodyBuilder(
 				val vChecked = vParameter?.superTypes?.firstOrNull()?.takeIf { inExpression === mDroppedCast } ?: inExpression.typeOperand
 				val vTest = instanceTest(inExpression, vValue, vChecked)
 				if (vTest !== kTrue) {
-					mBlock += KIf(not(vTest), listOf(failure("throwClassCast", "ktc2_fail_cast")), emptyList())
+					mBlock += KIf(not(vTest), listOf(castFailure(vValue, vChecked)), emptyList())
 				}
 				checkArrayElements(inExpression, vValue, vTo)
 				coerce(vValue, vTo)
 			}
 		}
-		IrTypeOperator.SAFE_CAST -> {
+		IrTypeOperator.SAFE_CAST -> if (typeOf(inExpression) == KPtrType && inExpression.argument.type.isNullableNothing()) {
+			discard(lowerRhs(inExpression.argument))
+			KNull(KPtrType)
+		} else if (typeOf(inExpression) == KPtrType && kType(inExpression.argument.type) == KPtrType) {
+			// A C address as one of another address type: itself, null staying null.
+			lowerRhs(inExpression.argument)
+		} else {
 			val vTo = typeOf(inExpression)
 			val vValue = spill(lowerPure(inExpression.argument)).let {
-				if (it.type is KStructType || ((it.type is KPrimType || it.type is KOptType) && vTo is KRefType)) spill(coerce(it, KObjType)) else it
+				if (it.type is KStructType || ((it.type is KPrimType || it.type is KOptType) && vTo is KRefType) || (it === KUnitValue && (vTo is KRefType || vTo is KOptType))) spill(coerce(it, KObjType)) else it
 			}
 			if (vValue.type is KRefType && vTo is KOptType) {
 				// `x as? Int`: the number in the box when it is one of that kind, otherwise null.
@@ -1893,6 +1932,19 @@ internal class BodyBuilder(
 
 	/** The name of the `lateinit` property [inField] is the field of; null for any other field. */
 	private fun lateinitName(inField: IrField): String? = inField.correspondingPropertySymbol?.owner?.takeIf { it.isLateinit }?.name?.asString()
+
+	/**
+	 * A failed cast of [inValue] to [inType]: ClassCastException with Kotlin/Native's message, "class A cannot be cast to
+	 * class B", each named as Kotlin/Native names it (a local class by its function: `box${'$'}Local`).
+	 */
+	private fun primOf(inType: KType): KPrim? = (inType as? KPrimType)?.prim ?: (inType as? KOptType)?.prim
+
+	private fun castFailure(inValue: KExpr, inType: IrType): KStmt {
+		val vThrower = mImporter.internalFunction("throwClassCastOf")?.let { mImporter.functionFor(it) }
+		val vClass = closed(inType).classOrNull?.owner
+		if (vThrower == null || vClass == null) return failure("throwClassCast", "ktc2_fail_cast")
+		return KEval(KCall(vThrower, listOf(coerce(inValue, KObjType), KStringLit(mImporter.nativeClassName(vClass)))))
+	}
 
 	private fun failure(inThrower: String, inFallback: String): KStmt {
 		val vTarget = mImporter.internalFunction(inThrower)?.let { mImporter.functionFor(it) }

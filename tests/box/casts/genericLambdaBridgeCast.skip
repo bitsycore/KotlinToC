@@ -1,0 +1,1 @@
+boxTest: a String passed through an unchecked cast `any as T` to a lambda that takes a Bindings: Kotlin/Native checks it at the lambda only with `-Xbinary=genericSafeCasts=true` (the option the test asks for), ktc2 calls the interface member on the String, which ends the program (AbstractMethodError). The unchecked casts the owner accepted (PLAN.md, section 7).

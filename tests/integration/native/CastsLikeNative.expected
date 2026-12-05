@@ -1,0 +1,12 @@
+ClassCastException: class castslikenative.Shape cannot be cast to class kotlin.String
+ClassCastException: class castslikenative.main$Local cannot be cast to class castslikenative.Shape
+ClassCastException: class castslikenative.Shape cannot be cast to class castslikenative.main$Local
+ClassCastException: class castslikenative.main$vAnonymous$1 cannot be cast to class castslikenative.Shape
+ClassCastException: class kotlin.String cannot be cast to class kotlin.Nothing
+NullPointerException
+true
+true
+false
+true
+false
+true
