@@ -1440,6 +1440,12 @@ class CEmitter(private val mModule: KModule) {
 				// its value is only evaluated.
 				is KLet if isVoid(inStatement.local.type) -> inStatement.init?.let { line(inDepth, "(void)(${bare(expr(it))});") }
 				is KSet if isVoid(inStatement.local.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
+				// A value that never comes (a call that always throws: `arg: String = TODO()`) is only evaluated.
+				is KSet if isVoid(inStatement.value.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
+				is KLet if inStatement.init?.type?.let { isVoid(it) } == true -> {
+					statement(KLet(inStatement.local, null), inDepth)
+					line(inDepth, "(void)(${bare(expr(inStatement.init!!))});")
+				}
 				is KLet -> {
 					need(inStatement.local.type)
 					// A local without an initializer starts at zero: a path that leaves through a call

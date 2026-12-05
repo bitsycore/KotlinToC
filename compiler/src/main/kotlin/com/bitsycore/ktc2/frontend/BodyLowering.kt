@@ -1386,7 +1386,8 @@ internal class BodyBuilder(
 				mBlock += KReturn(if (vValue == null && (mReturnsUnitObject || mFunction.returnType is KRefType)) coerce(unitObject(), mFunction.returnType) else vValue)
 			} else {
 				val vValue = lowerRhs(inExpression.value)
-				if (vInline.result != null) storeResult(vValue, vInline.result) else discard(vValue)
+				// A value of type Nothing (a lambda that throws) is never stored.
+				if (vInline.result != null && !inExpression.value.type.isNothing()) storeResult(vValue, vInline.result) else discard(vValue)
 				runFinallys { it is InlineMark && it.symbol === inExpression.returnTargetSymbol }
 				mBlock += KBreak(vInline.blockId)
 			}
@@ -1720,7 +1721,7 @@ internal class BodyBuilder(
 			}
 			if (vValue.type == vTo && vTo !is KRefType) {
 				vValue
-			} else if (vValue.type == KObjType && vTo is KPrimType && inExpression.typeOperand.classifierOrNull is org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol) {
+			} else if (vValue.type == KObjType && vTo is KPrimType && (inExpression.typeOperand.classifierOrNull as? org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol)?.owner?.isReified == false) {
 				// An unchecked cast to a type parameter that is a number here: Kotlin/Native's generics are erased, so it checks
 				// nothing and a null goes through (an element a channel's segment has let go of, read and never used).
 				// ktc2 holds the number itself: a null is its zero. A type parameter that cannot be null (`T : Any`) refuses it.
@@ -1792,7 +1793,13 @@ internal class BodyBuilder(
 			} else if (vValue.type !is KRefType || vTo !is KRefType) {
 				fail(inExpression, "safe cast to '${inExpression.typeOperand.render()}'")
 			} else {
-				KSelect(instanceTest(inExpression, vValue, inExpression.typeOperand), coerce(vValue, vTo), KNull(vTo), vTo)
+				// `x as? T` of a type parameter that is not reified tests what its bounds say, as Kotlin does where T is erased
+				// (`T : I<T>`: null for what is not an I).
+				val vParameter = (inExpression.typeOperand.classifierOrNull as? org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol)?.owner?.takeIf { !it.isReified }
+				val vTest = vParameter?.superTypes?.take(1)?.map { instanceTest(inExpression, vValue, it) }?.filter { it !== kTrue }
+					?.reduceOrNull { vLeft, vRight -> and(vLeft, vRight) }
+					?: instanceTest(inExpression, vValue, inExpression.typeOperand)
+				KSelect(vTest, coerce(vValue, vTo), KNull(vTo), vTo)
 			}
 		}
 		IrTypeOperator.SAM_CONVERSION -> {
@@ -2566,14 +2573,18 @@ internal class BodyBuilder(
 		if (vTarget.returnType is KStructType) return callFunction(inCall, vTarget, vConstructor, inCall.arguments, null)
 		val vClass = mImporter.classFor(vOwner, vClassArguments) ?: return fail(inCall, "construction of '${vOwner.kotlinFqName}'")
 		mImporter.instantiate(vClass)
-		// The first object of a class makes its companion object first, as the JVM's class initializer does.
-		vOwner.declarations.filterIsInstance<IrClass>().firstOrNull { it.isCompanion && it.fileOrNull != null }?.let { vCompanion ->
-			if (mImporter.objectFor(vCompanion) != null) ensureInitialized(vCompanion)
-		}
 		// Arguments first, as in Kotlin; then allocate and run the constructor on the new object.
 		val vObject = newTemp(KClassType(vClass))
 		val vCall = callFunction(inCall, vTarget, vConstructor, inCall.arguments, KRead(vObject), vSubst)
 		if (vCall !is KCall) return vCall
+		// The first object of a class makes its companion object first, once the arguments are there, as Kotlin/Native
+		// initializes the class.
+		vOwner.declarations.filterIsInstance<IrClass>().firstOrNull { it.isCompanion && it.fileOrNull != null }?.let { vCompanion ->
+			if (mImporter.objectFor(vCompanion) != null) {
+				vCall.arguments = vCall.arguments.map { if (it.isImpure()) spill(it) else it }
+				ensureInitialized(vCompanion)
+			}
+		}
 		mBlock += KLet(vObject, KAlloc(vClass).also { it.origin = originOf(inCall) })
 		// A local class instance carries the outer values it uses; they are set before its constructor runs.
 		// An inner class instance carries the object it was created on: the receiver of the constructor call.

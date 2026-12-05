@@ -243,6 +243,8 @@ abstract class IntegrationPart(private val mShard: Int) {
 		var modules: List<com.bitsycore.ktc2.ModuleFile> = emptyList()
 		/** A file compiled in place of one of [tests] or [helpers] (the lines a support answers taken out): the copy, by the original. */
 		val copies = LinkedHashMap<File, File>()
+		/** The other files a test of several files is written as (a box test's `// FILE:`), by the test: compiled with its copy. */
+		val parts = LinkedHashMap<File, List<File>>()
 	}
 
 	/** What the tests of the standard library opt in to (its `commonTestOptIns`). */
@@ -386,29 +388,66 @@ abstract class IntegrationPart(private val mShard: Int) {
 				val vPackage = "boxtest." + (vRelative + "/" + vFile.nameWithoutExtension).split('/', '-', '.').joinToString(".") { vPart ->
 					vPart.replace(Regex("[^A-Za-z0-9_]"), "_").let { if (it.first().isDigit()) "_$it" else it }.lowercase().let { if (it in kKeywords) "${it}_" else it }
 				}
-				vGroup.copies[vFile] = File("build/testmain/box/$vRelative/${vFile.name}").apply {
-					// What the compiler's own tests put for each back end: the JVM's annotation, which common code accepts too.
-					// Its diagnostics' markup (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`) left out, as the compiler's test framework does.
-					val vText = vFile.readText().replace("OPTIONAL_JVM_INLINE_ANNOTATION", "@kotlin.jvm.JvmInline").replace(kDiagnosticMarkup, "") +
-						directiveHelpers(vFile)
-					var vCopy = inPackage(vText, vPackage) + "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
+				// What the compiler's own tests put for each back end: the JVM's annotation, which common code accepts too.
+				// Its diagnostics' markup (`<!DEBUG_INFO_EXPRESSION_TYPE("T")!>x<!>`) left out, as the compiler's test framework does.
+				val vWhole = vFile.readText().replace("OPTIONAL_JVM_INLINE_ANNOTATION", "@kotlin.jvm.JvmInline").replace(kDiagnosticMarkup, "")
+				// What the test opts in to (`// OPT_IN: kotlin.contracts.ExperimentalContracts`), for each of its files.
+				// `kotlin.RequiresOptIn` is the compiler's old switch that allows the annotation itself, not a marker.
+				val vOptIns = kOptIn.findAll(vWhole).map { it.groupValues[1].trim() }.filter { it != "kotlin.RequiresOptIn" }.map { "$it::class" }.toList()
+				// A test of several files (`// FILE: lib.kt`) is written as those files, in a directory of its own; the one
+				// that declares `box()` gets the test, and the helpers of the test's directives.
+				val vParts = filesOfTest(vWhole)?.takeIf { it.size > 1 } ?: listOf(vFile.name to vWhole)
+				val vBoxPart = vParts.indexOfLast { Regex("""(?m)^fun box\(""").containsMatchIn(it.second) }.coerceAtLeast(0)
+				val vDirectory = if (vParts.size == 1) "build/testmain/box/$vRelative" else "build/testmain/box/$vRelative/${vFile.nameWithoutExtension}"
+				val vWritten = vParts.mapIndexed { vIndex, (vName, vPartText) ->
+					val vText = if (vIndex == vBoxPart) vPartText + directiveHelpers(vFile) else vPartText
+					var vCopy = inPackage(vText, vPackage, vParts.filterIndexed { vOther, _ -> vOther != vIndex }.map { it.second })
+					if (vIndex == vBoxPart) vCopy += "\n@kotlin.test.Test\nfun boxTest() {\n\tval vResult = box()\n\tprintln(vResult)\n" +
 						"\tif (vResult != \"OK\") throw IllegalStateException(\"box() returned \" + vResult)\n}\n"
-					// What the test opts in to (`// OPT_IN: kotlin.contracts.ExperimentalContracts`), for the whole file.
-					// `kotlin.RequiresOptIn` is the compiler's old switch that allows the annotation itself, not a marker.
-					val vOptIns = kOptIn.findAll(vText).map { it.groupValues[1].trim() }.filter { it != "kotlin.RequiresOptIn" }.map { "$it::class" }.toList()
 					if (vOptIns.isNotEmpty()) vCopy = "@file:OptIn(${vOptIns.joinToString()})\n" + vCopy
 					// Compiled in C only, as Kotlin/Native compiles every file: with `kotlin.native.*` imported (`@EagerInitialization`).
 					if (vFile in vCOnly) {
 						val vAt = Regex("""(?m)^package .*$""").find(vCopy)?.range?.last ?: -1
 						if (vAt >= 0) vCopy = vCopy.substring(0, vAt + 1) + "\nimport kotlin.native.*" + vCopy.substring(vAt + 1)
 					}
-					writeCopy(this, vCopy)
+					File("$vDirectory/$vName").apply { writeCopy(this, vCopy) }
 				}
+				vGroup.copies[vFile] = vWritten[vBoxPart]
+				if (vWritten.size > 1) vGroup.parts[vFile] = vWritten.filterIndexed { vIndex, _ -> vIndex != vBoxPart }
 			}
-			vGroup.cExtra = vCOnly.map { vGroup.copies.getValue(it) }
+			vGroup.cExtra = vCOnly.flatMap { listOf(vGroup.copies.getValue(it)) + vGroup.parts[it].orEmpty() }
 			vGroups += vGroup
 		}
 		return vGroups.map { vGroup -> named(vGroup.name, "box") { checkGroup(vGroup) } }
+	}
+
+	/**
+	 * The files of a box test of several files (`// FILE: lib.kt`, under `// MODULE: lib` or not), as name and text, in
+	 * order; null for a test of one file. Code before the first `// FILE:` of a module is a file named after the module;
+	 * the modules are compiled as one program. A name met twice (the same file in two modules) gets its index before it.
+	 */
+	private fun filesOfTest(inText: String): List<Pair<String, String>>? {
+		val vMarker = Regex("""^// (FILE|MODULE): *([^\s(]+).*$""")
+		val vLines = inText.lines()
+		if (vLines.none { vMarker.matches(it) }) return null
+		val vParts = ArrayList<Pair<String, StringBuilder>>()
+		var vModule = "main"
+		var vCurrent = StringBuilder().also { vParts += "$vModule.kt" to it }
+		for (vLine in vLines) {
+			val vMatch = vMarker.matchEntire(vLine)
+			when (vMatch?.groupValues?.get(1)) {
+				"MODULE" -> {
+					vModule = vMatch.groupValues[2].replace(Regex("[^A-Za-z0-9_]"), "_")
+					vCurrent = StringBuilder().also { vParts += "$vModule.kt" to it }
+				}
+				"FILE" -> vCurrent = StringBuilder().also { vParts += vMatch.groupValues[2].substringAfterLast('/') to it }
+				else -> vCurrent.appendLine(vLine)
+			}
+		}
+		// A part of comments and blank lines only (the directives before the first file) is no file.
+		val vCode = vParts.filter { (_, vText) -> vText.lines().any { vLine -> vLine.isNotBlank() && !vLine.trim().startsWith("//") } }
+		val vSeen = HashSet<String>()
+		return vCode.mapIndexed { vIndex, (vName, vText) -> (if (vSeen.add(vName)) vName else "${vIndex}_$vName") to vText.toString() }
 	}
 
 	/**
@@ -438,34 +477,48 @@ abstract class IntegrationPart(private val mShard: Int) {
 	 * [inText] in the package [inPackage], put after the comments and `@file:` annotations at its top; a file that has a
 	 * package of its own keeps it (it may name its own declarations by it: `a.b.BatchInfo1::class`).
 	 */
-	private fun inPackage(inText: String, inPackage: String): String {
+	private fun inPackage(inText: String, inPackage: String, inSiblings: List<String> = emptyList()): String {
 		val vLines = inText.lines().toMutableList()
 		// A file of its own package (`package test`, which several files of a folder share) goes under [inPackage] too,
-		// and so do its imports of what it declares (`import test.A`, or `import Game.*` without a package).
+		// and so do its imports of what it or the other files of its test declare (`import test.A`, or `import Game.*`
+		// without a package).
+		fun packageOf(inFile: String): String? = inFile.lines().firstOrNull { it.startsWith("package ") }?.removePrefix("package ")?.trim()?.removeSuffix(";")
 		val vOwn = vLines.indexOfFirst { it.startsWith("package ") }
-		val vOwnPackage = if (vOwn >= 0) vLines[vOwn].removePrefix("package ").trim() else null
+		val vOwnPackage = packageOf(inText)
 		val vFullPackage = if (vOwnPackage != null) "$inPackage.$vOwnPackage" else inPackage
-		val vDeclared = Regex("""(?m)^(?:[a-z]+ )*(?:class|object|interface) +(\w+)""").findAll(inText).map { it.groupValues[1] }.toSet()
+		val vByPackage = (listOf(inText) + inSiblings).groupBy { packageOf(it) }
+		fun classesOf(inPackageName: String?) = vByPackage[inPackageName].orEmpty()
+			.flatMap { vFile -> Regex("""(?m)^(?:[a-z]+ )*(?:class|object|interface) +(\w+)""").findAll(vFile).map { it.groupValues[1] } }.toSet()
+		fun membersOf(inPackageName: String?) = vByPackage[inPackageName].orEmpty()
+			.flatMap { vFile -> Regex("""(?m)^\s*(?:[a-z]+ )*(?:fun|val|var) +(\w+)""").findAll(vFile).map { it.groupValues[1] } }.toSet()
+		val vPackages = vByPackage.keys.filterNotNull().sortedByDescending { it.length }
+		val vDeclared = classesOf(null)
 		for ((vIndex, vLine) in vLines.withIndex()) {
 			if (!vLine.startsWith("import ")) continue
 			val vPath = vLine.removePrefix("import ").trim()
 			vLines[vIndex] = when {
-				vOwnPackage != null && vPath.startsWith("$vOwnPackage.") -> "import $inPackage.$vPath"
-				vOwnPackage == null && vPath.substringBefore('.') in vDeclared -> "import $inPackage.$vPath"
+				vPackages.any { vPath.startsWith("$it.") } -> "import $inPackage.$vPath"
+				vPath.substringBefore('.') in vDeclared -> "import $inPackage.$vPath"
 				else -> vLine
 			}
 		}
-		if (vOwn >= 0) {
-			vLines[vOwn] = "package $vFullPackage"
-			// Its classes, functions and properties named with their package (`a.b.Batch::class`, `Foo.bar()`): under the new one.
-			// Unless the file declares something of the package's name (`val foo` in package `foo`), which `foo.a` then means.
-			val vMembers = Regex("""(?m)^\s*(?:[a-z]+ )*(?:fun|val|var) +(\w+)""").findAll(inText).map { it.groupValues[1] }.toSet()
-			val vNamed = if (vOwnPackage in vMembers || vOwnPackage in vDeclared) vDeclared else vDeclared + vMembers
-			val vQualified = Regex("""(?<![\w.])${Regex.escape(vOwnPackage!!)}\.(?=(?:${vNamed.joinToString("|")})\b)""")
-			return vLines.mapIndexed { vIndex, vLine ->
-				if (vIndex == vOwn || vLine.startsWith("import ") || vNamed.isEmpty()) vLine else vLine.replace(vQualified, "$vFullPackage.")
-			}.joinToString("\n")
+		if (vOwn >= 0) vLines[vOwn] = "package $vFullPackage"
+		// Classes, functions and properties named with their package (`a.b.Batch::class`, `Foo.bar()`): under the new one.
+		// Unless the package declares something of its own name (`val foo` in package `foo`), which `foo.a` then means, or
+		// the file has a variable of the name of another file's package (`val a` and `package a`).
+		val vQualified = vPackages.mapNotNull { vPackage ->
+			val vFirst = Regex.escape(vPackage.substringBefore('.'))
+			if (vPackage != vOwnPackage && Regex("""\b(?:val|var)\s+$vFirst\b|[(,]\s*$vFirst\s*:""").containsMatchIn(inText)) return@mapNotNull null
+			val vClasses = classesOf(vPackage)
+			val vMembers = membersOf(vPackage)
+			val vNamed = if (vPackage in vMembers || vPackage in vClasses) vClasses else vClasses + vMembers
+			if (vNamed.isEmpty()) null else Regex("""(?<![\w.])${Regex.escape(vPackage)}\.(?=(?:${vNamed.joinToString("|")})\b)""") to "$inPackage.$vPackage."
 		}
+		for ((vIndex, vLine) in vLines.withIndex()) {
+			if (vIndex == vOwn || vLine.startsWith("import ")) continue
+			vLines[vIndex] = vQualified.fold(vLine) { vText, (vRegex, vNew) -> vText.replace(vRegex, vNew) }
+		}
+		if (vOwn >= 0) return vLines.joinToString("\n")
 		var vInComment = false
 		var vInsert = vLines.size
 		for ((vIndex, vLine) in vLines.withIndex()) {
@@ -564,6 +617,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 			.flatMap { bundledWithDependencies(it, File("build/integration/${vAll.outName}")) }.distinctBy { it.name }
 		vAll.cModules = filesOfModules(vAll.modules)
 		vGroups.forEach { vAll.copies.putAll(it.copies) }
+		vGroups.forEach { vAll.parts.putAll(it.parts) }
 		checkGroup(vAll)
 	})
 
@@ -660,7 +714,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 		// The original of a path of tests.txt: a file of a Native source set is compiled from ktc2's copy under `gen/native/`.
 		fun originalOf(inPath: String): File = vOriginals[inPath] ?: File(inPath.substringAfter("/gen/native/", inPath))
 		val vVarying = inGroup.tests.flatMap { settingLines(beside(it, "vary")) }.distinct()
-		val vSources = (inGroup.tests + inGroup.helpers).map { compiled(it) }
+		val vSources = (inGroup.tests + inGroup.helpers).flatMap { listOf(compiled(it)) + inGroup.parts[it].orEmpty() }
 		val vKotlinTestModules = bundledWithDependencies("kotlin-test", vOutDir)
 		val vKotlinTest = filesOfModules(vKotlinTestModules)
 		val vModules = inGroup.modules + vKotlinTestModules

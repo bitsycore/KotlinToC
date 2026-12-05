@@ -1,0 +1,1 @@
+boxTest: a reference adapted to a suspend function type (`suspendConversion(::normalF)`) is equal to the same reference not adapted: ktc2 does not mark suspend functions apart (as `is SuspendFunction0` of a plain function). PLAN.md 2.3.

@@ -1,0 +1,1 @@
+boxTest: an object expression inside a lambda that an inline function expands twice (`runTwice { object { ... } }`): ktc2 makes a class for each expansion, and the object of the first, read back through the erased `Pair<T>`, is checked against the second and refused (ClassCastException); Kotlin/Native calls its member on either. PLAN.md 2.3.

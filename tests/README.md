@@ -258,7 +258,13 @@ suspension when a declaration stood in front of the suspension point, so a corou
 dispatcher that runs at once) released it twice (`modules/kotlinx-coroutines`, the combined flows).
 
 Beyond coroutines, every folder is taken: each file `tools/select_box.py` accepts (5,050 files, 2026-12-05; `PLAN.md`
-2.3 says what it leaves out). A file's `// OPT_IN:` lines become a `@file:OptIn` of its copy. A file of a folder with a package of its own goes under
+2.3 says what it leaves out), and with `--several` the tests of several files (`// FILE:`, `// MODULE:`, 894). The
+harness writes each file of such a test apart, in a directory of the test's own under `build/testmain/box/<folder>/`,
+every file under the test's `boxtest.` package (a file's own package below it, the imports of the other files'
+packages and their qualified names moved with it); the one that declares `box()` gets the test and the directives'
+helpers, the others are compiled beside it (`TestGroup.parts`). The modules of a test (`// MODULE: lib`,
+`// MODULE: main(lib)`) are compiled as one program: a test whose modules declare the same names is pending until each
+is compiled as a module of its own. `tools/box_one.sh` takes them too, as one file with every import at the top. A file's `// OPT_IN:` lines become a `@file:OptIn` of its copy. A file of a folder with a package of its own goes under
 its `boxtest.` package too (several of a folder have `package test`), and its imports of what it declares with it; a
 part of a path that is a keyword of Kotlin (`when`, `try`) gets a `_`. As the compiler's test framework does, the harness
 adds to a file the helpers its directives ask for (`tests/box/directives/<DIRECTIVE>.kt`: `CHECK_TYPE`,

@@ -1,0 +1,1 @@
+Uses Kotlin/Native's internal intrinsics of `@Volatile` (`kotlin.concurrent.compareAndSetField`, `@TypedIntrinsic`), which are not public API.

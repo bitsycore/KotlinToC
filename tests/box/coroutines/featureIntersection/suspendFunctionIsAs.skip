@@ -1,0 +1,1 @@
+boxTest: `is SuspendFunction0<*>` of a plain `(Any) -> Unit`: ktc2 tests a suspend function type as the `FunctionN` of one more parameter it is in C, which a plain function of that arity passes too; Kotlin/Native marks suspend functions apart. PLAN.md 2.3.

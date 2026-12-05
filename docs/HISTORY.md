@@ -1351,6 +1351,23 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   `ASSERTIONS_MODE` and `BACKEND_UNDER_TEST`. `boxing/kt84727*` are skipped (`null as T` with T an Int: the unchecked
   casts of `PLAN.md` 7), `lambda/ifWithReferenceAndLambda` has a `.cycles` (an object that keeps a reference to its own
   method), and two tests of Native's internal intrinsics (`volatile/`) wait in `box/pending`.
+- 2026-12-05, `PLAN.md` 2.3: the box tests of several files (`// FILE:`, `// MODULE:`), 896 taken at once
+  (`select_box.py --several`), each file written apart by the harness (`TestGroup.parts`), the modules as one program.
+  28 groups failed at first. They found: a local named `inline` became `_inline`, a macro of Windows' headers (a
+  keyword or macro now takes its `_` after it); the objects an enum's entries pass to its constructor
+  (`A(object : I {...})`) shared one C type; a lambda that throws returned from an inline lambda was stored as a value
+  (`SeveralFileBoxFindings.kt`, with a parameter default of `TODO()`); an object expression in an inline function with a
+  reified type parameter read it as `Any`; a value class over another of a number (`IcOverIc<T : IcLong<Long>>`) read it
+  as `IcLong<Any>` and crashed (`NumberBoundArguments.kt`); `x as? T` of a type parameter that is not reified tested
+  nothing, and `x as T` of a reified T that is a number did not throw (`SafeCastToTypeParameter.kt`); and the companion
+  object of a class was made before the constructor's arguments, where Kotlin/Native makes it after them
+  (`tests/integration/native/ClassInitializerOrder`, checked with Native 2.4.21; the JVM does it before). Pending (16):
+  tests whose modules declare the same names or an `internal` member again, which need each module compiled apart, and
+  two of Native's intrinsics of `@Volatile`; JavaScript's left out. Skipped, each a `PLAN.md` 2.3 item: suspend lambdas
+  of `suspend inline` functions, which ktc2 does not expand; `is SuspendFunctionN` of a plain function; equal references
+  to a fun interface's constructor; `@EagerInitialization` of one property; `FileFailedToInitializeError`; an object
+  expression expanded twice; a qualified name without package; and a second unsafe unchecked cast (`PLAN.md` 7). Three
+  programs that make cycles of their own have a `.cycles`. `tools/box_one.sh` takes tests of several files.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

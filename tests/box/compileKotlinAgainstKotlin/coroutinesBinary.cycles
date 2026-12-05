@@ -1,0 +1,1 @@
+The Controller keeps the continuation of the coroutine that holds the Controller (`callback`): a cycle of the program's own, which Kotlin/Native's collector frees and reference counting leaves.

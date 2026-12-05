@@ -1,0 +1,1 @@
+Its modules declare the same names (a library and the program that uses it, each with its own `foo`), which the suite compiles as one program, where they clash. Passes once the harness compiles each `// MODULE:` of a test as a module of its own.

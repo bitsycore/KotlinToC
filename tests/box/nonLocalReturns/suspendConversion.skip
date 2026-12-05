@@ -1,0 +1,1 @@
+boxTest: a lambda of an inline parameter passed on to a `suspend inline` function's suspend parameter (its suspend conversion): ktc2 does not expand suspend lambdas in place, and refuses the reference to the inline parameter. PLAN.md 2.3.

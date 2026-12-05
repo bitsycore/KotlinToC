@@ -1,0 +1,1 @@
+boxTest: two references to the constructor of a fun interface (`::KSupplier`, which wraps a lambda in the interface) are equal in Kotlin; ktc2 makes each a lambda of its own, compared by identity. PLAN.md 2.3.

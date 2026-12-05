@@ -1,16 +1,18 @@
 # ktc2 - Kotlin to C
 
-ktc2 translates Kotlin to C11. The Kotlin is real Kotlin: the front end is the Kotlin compiler
-itself (K2), and a program behaves as it does on Kotlin/Native (and so on the JVM, where the two
-agree). The C has no garbage collector: objects are reference counted, and the compiler keeps
-them out of the heap where it can - in the frame, inside their owner, in an arena. Two objects
-that hold each other (an object and its inner object or its own lambda) are freed when nothing
-else holds them. A longer cycle a program makes is its own to break, as in Swift: the compiler
-warns where it sees one coming (a property that can lead back to its object, a coroutine's
-continuation kept where the coroutine reaches it) and says what to write (`@Weak`, `WeakRef`,
-clearing a variable). The libraries ktc2 bundles leave no cycle: what they make internally is
-freed by declarations of their modules and the runtime's reaper. Memory is the one difference
-from Kotlin/Native allowed, never results.
+ktc2 translates Kotlin to C11.
+
+- **Real Kotlin.** The front end is the Kotlin compiler itself (K2). A program behaves as it does
+  on Kotlin/Native, and so on the JVM wherever the two agree.
+- **No garbage collector.** Objects are reference counted. The compiler keeps them off the heap
+  where it can: in the stack frame, inside their owner, or in an arena.
+- **Cycles.** Two objects that hold each other (an object and its inner object, or its own lambda)
+  are freed when nothing else holds them. A longer cycle is the program's own to break, as in
+  Swift: the compiler warns where it sees one coming and says what to write (`@Weak`, `WeakRef`,
+  clearing a variable).
+- **Bundled libraries leave no cycle.** What they make internally is freed by their modules'
+  declarations and by the runtime's reaper.
+- **Memory is the one difference** from Kotlin/Native that is allowed. Results never differ.
 
 ```kotlin
 data class Point(val x: Int, val y: Int)
@@ -21,50 +23,85 @@ fun main() {
 }
 ```
 
+## Quick start
+
+Build the tool:
+
 ```bash
 ./gradlew installDist
 ```
 
-(`./gradlew :compiler:distZip` makes the same as a release, `build/distributions/ktc2-<version>.zip`:
-`bin/`, `lib/`, and `config/ktc2.toml`, the settings.)
+Translate, build and run a program:
 
 ```bash
 build/install/ktc2/bin/ktc2 hello.kt --run
 ```
 
-## What it takes
+To make a release instead, run `./gradlew :compiler:distZip`. It writes
+`build/distributions/ktc2-<version>.zip`, with `bin/`, `lib/` and `config/ktc2.toml` (the settings).
 
-- **The language**: classes, inheritance, interfaces, generics, lambdas and closures, data and
-  enum classes, sealed types, objects, inner classes, extensions, operators, properties and
-  delegation, exceptions, string templates, inline functions, `tailrec`, the features of
-  Kotlin 2.5. Coroutines: `suspend` functions, `sequence { }`, `iterator { }`, `DeepRecursiveFunction` (no kotlinx.coroutines yet). Of reflection, what Kotlin/Native has: a class as a value and `typeOf<T>()`.
-- **The standard library**, compiled from the sources of the real one: collections, sequences,
-  strings and `Char` with Unicode (Kotlin/Native's own code and tables, as is `Double` as text), `Regex`, ranges, `kotlin.math`, `kotlin.time`, `Random`,
-  `Result`, `lazy` and the other delegates.
-- **No JDK**: as in Kotlin/Native, nothing of `java.*`.
+## What you need
 
-## What it adds, in the `ktc2.` package
-
-Every addition is an annotation or a type that changes where things are stored and what they
-cost, never what the program does: each has a plain definition for the JVM, so the same source
-also runs there.
-
-| | |
+| For | You need |
 |---|---|
-| `@Struct` | a class held by value, like a number |
-| `@SimpleEnum`, `@EnumValue`, `enumOf` | an enum that is a C `enum`: its values are numbers, the ones you give, and a number from C becomes an entry again |
-| `@Value`, `@Size(n)` | an object or an array stored inside its owner, or kept in the frame |
-| `ValueArray<T>` | an array that holds its elements in place |
-| `arena(size) { }` | what a block allocates is given back in one go |
-| `@Weak`, `WeakRef<T>`, `@Acyclic` | references that do not keep their target alive, to break cycles; and a way to say a reference never closes one |
-| `ktc2.concurrent` | `Thread`, `thread { }`, `synchronized(lock) { }`, `sleep(ms)` |
-| `createCleaner(resource) { }` | runs the action when the object that holds the cleaner ends: Kotlin/Native's `createCleaner`, the JVM's cleaner behind it there. In C it runs at the last release, and in a private property it costs no object |
+| Building ktc2 | A JDK to start Gradle. Gradle fetches JDK 21 and the Kotlin compiler the first time. |
+| The first compilation | The network: ktc2 fetches the sources of the standard library and of the modules a program uses into its cache (`~/.ktc2/cache`). |
+| Building programs | A C compiler: clang (preferred), gcc, or MSVC. |
+| Programs that use `sdl3` | git, and CMake with a generator it can use (Visual Studio, Ninja or make). |
 
-## C libraries
+## What it supports
 
-C is called the way Kotlin/Native calls it: a `.def` file names the headers, ktc2 generates
-the bindings (functions, structs, enums, constants, callbacks), and the program uses them
-through `kotlinx.cinterop`. `import platform.posix.*` gives the C library.
+### The language
+
+- Classes, inheritance, interfaces, generics.
+- Lambdas and closures, inline functions, `tailrec`.
+- Data, enum and sealed classes, objects, inner classes.
+- Extensions, operators, properties and delegation.
+- Exceptions and string templates.
+- The features of Kotlin 2.5.
+- Coroutines: `suspend` functions, `sequence { }`, `iterator { }`, `DeepRecursiveFunction`, and
+  kotlinx.coroutines as a bundled module.
+- Reflection, as much as Kotlin/Native has: a class as a value, and `typeOf<T>()`.
+
+### The standard library
+
+Compiled from the sources of the real one:
+
+- Collections and sequences.
+- Strings and `Char`, with Unicode (Kotlin/Native's own code and tables, and its `Double` to text).
+- `Regex`, ranges, `kotlin.math`, `kotlin.time`, `Random`.
+- `Result`, `lazy` and the other delegates.
+
+### No JDK
+
+As in Kotlin/Native, a program has nothing of `java.*`.
+
+## What it adds: the `ktc2.` package
+
+Each addition changes where things are stored and what they cost, never what the program does.
+Each also has a plain definition for the JVM, so the same source runs there too.
+
+| Addition | What it does |
+|---|---|
+| `@Struct` | A class held by value, like a number. |
+| `@SimpleEnum`, `@EnumValue`, `enumOf` | An enum that is a C `enum`. Its values are the numbers you give, and a number from C becomes an entry again. |
+| `@Value`, `@Size(n)` | An object or an array stored inside its owner, or kept in the stack frame. |
+| `ValueArray<T>` | An array that holds its elements in place. |
+| `arena(size) { }` | Everything the block allocates is given back in one go. |
+| `@Weak`, `WeakRef<T>` | References that do not keep their target alive, to break cycles. |
+| `@Acyclic` | Says a reference never closes a cycle. |
+| `ktc2.concurrent` | `Thread`, `thread { }`, `synchronized(lock) { }`, `sleep(ms)`. |
+| `createCleaner(resource) { }` | Runs the action when the object holding the cleaner ends (Kotlin/Native's `createCleaner`). In C it runs at the last release, and in a private property it costs no object. |
+
+## Calling C
+
+C is called the way Kotlin/Native calls it:
+
+1. A `.def` file names the headers.
+2. ktc2 generates the bindings: functions, structs, enums, constants, callbacks.
+3. The program uses them through `kotlinx.cinterop`.
+
+`import platform.posix.*` gives the C library.
 
 ## Programs made of modules
 
@@ -78,25 +115,37 @@ sources      = ["src"]
 dependencies = ["sdl3", "../engine", "https://github.com/user/repo.git#modules/ui@v1.2"]
 ```
 
-A dependency is a module shipped with ktc2 (`sdl3`, `kotlinx-io`, `kotlinx-collections-immutable`,
-`atomicfu`, `kotlinx-datetime`, `kotlinx-serialization`, `kotlinx-serialization-json-io`,
-`kotlinx-serialization-cbor`, `kotlinx-serialization-protobuf`, `kotlinx-serialization-properties`,
-`kotlinx-coroutines`, `kotlinx-coroutines-test`), a
-directory, or a place in a git repository. The standard library is a module too (`modules/stdlib`),
-which every program has without naming it. The kotlinx libraries are compiled from their own sources, which ktc2 fetches the first
-time a program uses them, at the version its module file names (`modules/<name>/module.ktc2.toml`;
-`"kotlinx-io@0.10.0"` in `dependencies` asks for another): `kotlinx-datetime` (dates, times, formats and time zones: the
-system's files on Linux and macOS, the registry on Windows), `kotlinx-serialization` (its core,
-without the compiler plugin for `@Serializable` classes yet), `kotlinx-io` (`Buffer`,
-`Source`, `Sink`, UTF-8, `ByteString`, and files: `kotlinx.io.files`, for which a program is built
-with gcc or clang, not MSVC, whose C library has no `unistd.h` nor `dirent.h`),
-`kotlinx-collections-immutable` (persistent lists, sets and maps) and `atomicfu` (`atomic()`,
-locks, `SynchronizedObject`). Every compilation writes a `CMakeLists.txt` next to the generated C, and a module
-can bring a CMake file of its own: the `sdl3` module fetches SDL3 from GitHub and builds it,
-so nothing has to be installed.
+A dependency is one of:
 
-A module that takes a library as it is says where its sources come from, and which of them it
-compiles:
+- a module bundled with ktc2 (listed below);
+- a directory;
+- a place in a git repository (`url#directory@tag`).
+
+The standard library is a module too (`modules/stdlib`). Every program has it without naming it.
+
+Every compilation writes a `CMakeLists.txt` next to the generated C, and a module can bring a CMake
+file of its own.
+
+### Bundled modules
+
+The kotlinx libraries are compiled from their own sources. ktc2 fetches them the first time a
+program uses them, at the version the module's file names (`modules/<name>/module.ktc2.toml`).
+To ask for another version, write it in `dependencies`: `"kotlinx-io@0.10.0"`.
+
+| Module | What it gives |
+|---|---|
+| `kotlinx-coroutines`, `kotlinx-coroutines-test` | Coroutines, flows, channels, dispatchers. |
+| `kotlinx-serialization` | Its core, and `@Serializable` classes through the compiler plugin. |
+| `kotlinx-serialization-json-io`, `-cbor`, `-protobuf`, `-properties` | The other formats. |
+| `kotlinx-datetime` | Dates, times, formats and time zones (the system's files on Linux and macOS, the registry on Windows). |
+| `kotlinx-io` | `Buffer`, `Source`, `Sink`, UTF-8, `ByteString`, and files (`kotlinx.io.files`: build with gcc or clang, since MSVC's C library has no `unistd.h` or `dirent.h`). |
+| `kotlinx-collections-immutable` | Persistent lists, sets and maps. |
+| `atomicfu` | `atomic()`, locks, `SynchronizedObject`. |
+| `sdl3` | SDL3, which the module fetches from GitHub and builds, so nothing has to be installed. |
+
+### A module that takes a library as it is
+
+It says where the library's sources come from:
 
 ```toml
 name     = "kotlinx-io"
@@ -107,98 +156,110 @@ upstream = ["core = org.jetbrains.kotlinx:kotlinx-io-core"]   # a Maven sources 
 url = "https://maven.example.com/releases"
 ```
 
-with a `files.txt` beside it, one path or pattern a line (`core/commonMain/**`, `!` to leave out).
-The repositories, and what they are entered with, are in "Settings" below.
+A `files.txt` beside it lists the files it compiles, one path or pattern per line
+(`core/commonMain/**`, with `!` to leave one out). The repositories, and the credentials for
+them, are in [Settings](#settings).
+
+## The showcase
 
 ```bash
 build/install/ktc2/bin/ktc2 examples/showcase --run
 ```
 
-That opens the showcase, one program of several pages: a million bouncing sprites drawn in
-batches and moved by threads, fireworks of short-lived objects (with `arena`), colliding balls
-found through a grid built in an arena each frame, a Mandelbrot set computed by threads, the
-game of life, the kotlinx libraries together (JSON into a file, dates, immutable undo, Regex),
-and the self-tests with their log. `-- --auto` goes through every page by itself and reports;
-`-- --headless` opens no window and prints the self-tests instead; `-- --auto --shot <dir>` saves
-a picture of each page. On Windows, clang builds it quickest
-(`KTC2_CC=clang KTC2_CMAKE_ARGS="-G Ninja -DCMAKE_MAKE_PROGRAM=<ninja>"`: its ThinLTO links in
-parallel); gcc and MSVC (CMake's default there) build it too.
+One program with several pages:
+
+- a million bouncing sprites, drawn in batches and moved by threads;
+- fireworks of short-lived objects, allocated in an arena;
+- colliding balls, found through a grid built in an arena each frame;
+- a Mandelbrot set computed by threads;
+- the game of life;
+- the kotlinx libraries together: JSON into a file, dates, immutable undo, Regex;
+- the self-tests, with their log.
+
+| Option | What it does |
+|---|---|
+| `-- --auto` | Goes through every page by itself and reports. |
+| `-- --headless` | Opens no window and prints the self-tests instead. |
+| `-- --auto --shot <dir>` | Saves a picture of each page. |
+
+On Windows, clang builds it quickest, because its ThinLTO links in parallel:
+`KTC2_CC=clang KTC2_CMAKE_ARGS="-G Ninja -DCMAKE_MAKE_PROGRAM=<ninja>"`. gcc and MSVC (CMake's
+default there) build it too.
 
 | | |
 |---|---|
 | ![The menu](docs/showcase/menu.png) | ![Physics: 2500 balls through a grid of buckets](docs/showcase/physics.png) |
 | ![Fractal: the Mandelbrot set computed by 8 threads](docs/showcase/fractal.jpg) | ![Data: JSON, a file, dates, undo and a Regex filter](docs/showcase/data.png) |
 
-On a MacBook (Apple silicon, Release build): the menu, particles, the game of life and the data
-page at the display's rate (about 100 fps), physics at 60 (4000 balls), a million bunnies at 32
-(the drawing takes 19 ms), the fractal at 24 (a picture of depth 400 in 29 ms).
+On a MacBook (Apple silicon, Release build):
 
-## Tests
+| Page | Frames per second |
+|---|---|
+| Menu, particles, game of life, data | about 100 (the display's rate) |
+| Physics, 4000 balls | 60 |
+| A million bunnies | 32 (drawing takes 19 ms) |
+| Fractal | 24 (a picture of depth 400 in 29 ms) |
 
-Tests written as Kotlin Multiplatform's common tests are (classes with `@Test` functions, `kotlin.test`
-assertions, no `main`) run with `ktc2 test`, as Kotlin/Native runs them: the files given (every `.kt`
-under a directory, or a module's) are one program with `kotlin.test`, whose `main` is Kotlin/Native's
-test runner, and it prints and takes what that runner does.
+## Tests of your own
+
+Write tests as Kotlin Multiplatform's common tests are written: classes with `@Test` functions,
+`kotlin.test` assertions, no `main`. `ktc2 test` runs them as Kotlin/Native does. The files given
+(every `.kt` under a directory, or a module's) become one program whose `main` is Kotlin/Native's
+test runner.
 
 ```bash
 build/install/ktc2/bin/ktc2 test tests/ktc2/language
 build/install/ktc2/bin/ktc2 test my-module --filter 'ParserTest.*' -- --ktest_logger=SIMPLE
 ```
 
-`--filter Class.test` (with `*`, `?`, several separated by `:`, `-` before those left out) chooses the
-tests run; the program takes it again without being compiled again (`--ktest_filter=...`), and
-`--ktest_list_tests` lists them. `--exclude Class.test` leaves a test out of the program. A program that
-uses `kotlin.test` without being tests names `kotlin-test` in its module's `dependencies`.
+| Option | What it does |
+|---|---|
+| `--filter Class.test` | Chooses the tests run: `*` and `?` match, `:` separates several, `-` leaves out those after it. |
+| `--exclude Class.test` | Leaves a test out of the program. |
+| `-- --ktest_filter=...` | The built program takes a filter again without being compiled again. |
+| `-- --ktest_list_tests` | Lists the tests. |
 
-## The repository
+A program that uses `kotlin.test` without being tests names `kotlin-test` in its module's
+`dependencies`.
 
-- `compiler/`: ktc2 itself (Kotlin, built by Gradle).
-- `modules/stdlib/`: the module every program is compiled with: the list of the Kotlin standard
-  library's files, ktc2's platform layer of it, and the C runtime.
-- `compat/`: the `ktc2.` package for the JVM and Kotlin/Native, so that a program that uses it runs
-  there too.
-- `modules/`: the bundled modules (kotlinx-io, kotlinx.serialization, kotlinx-datetime,
-  kotlinx.collections.immutable, atomicfu, SDL3): each its module file, its list of the library's
-  files and ktc2's own files; the library's sources are fetched by ktc2.
-- `tests/`: the test programs, the Kotlin standard library's tests, each library's own tests, and
-  the Kotlin compiler's box tests (`tests/README.md`).
-
-## What you need
-
-A JDK to start Gradle (it fetches JDK 21 and the Kotlin compiler the first time); the network
-the first time ktc2 compiles a program, which fetches the sources of the standard library and of
-the modules it uses into its cache (`~/.ktc2/cache`); a C compiler, gcc for the tests; git and
-CMake with a generator it can use (Visual Studio, or Ninja or make) for programs that depend
-on `sdl3`.
+## Command line
 
 ```
 ktc2 <module directory | file.kt | library.def>... [options] [-- program arguments]
 ktc2 test <module directory | directory | file.kt>... [options] [--filter pattern] [--exclude test] [-- runner options]
-  -o <dir>           where the output goes (default: <module>/build, or ./out)
-  --build            also compile the C into a program (KTC2_CC names the compiler)
-  --cmake            build with CMake (always so when a module has a CMake file)
-  --run              build, then run the program
-  --debug            no optimization, debug information, and a report of what was left allocated
-  --universal        on macOS, one program for both arm64 and x86_64
-  -copt <option>     an option for the C compiler; -lopt <option> one for the linker
-  -ea                assert() checks (-enable-assertions, as Kotlin/Native's; off otherwise, --debug included)
-  --checks=abort     an index out of bounds or a division by zero ends the program instead of throwing
-  --warn-heap        list every allocation left on the heap, with the reason
-  --no-warn-cycles   do not report classes that can form reference cycles
-  --dump-ir          also write the IR received from the Kotlin compiler, and ktc2's own after each pass (kir/)
-  -q, --quiet        no line for each step
-  --set <key=value>  a setting for this command only
-  --settings         print every setting, its value, and where the value comes from
-  --stop-daemon      end the compiler process ktc2 keeps running between commands
 ```
+
+| Option | What it does |
+|---|---|
+| `-o <dir>` | Where the output goes (default: `<module>/build`, or `./out`). |
+| `--build` | Also compiles the C into a program (`KTC2_CC` names the compiler). |
+| `--cmake` | Builds with CMake (always so when a module has a CMake file). |
+| `--run` | Builds, then runs the program. |
+| `--debug` | No optimization, debug information, and a report of what was left allocated. |
+| `--universal` | On macOS, one program for both arm64 and x86_64. |
+| `-copt <option>` | An option for the C compiler. |
+| `-lopt <option>` | An option for the linker. |
+| `-ea` | `assert()` checks, as Kotlin/Native's `-enable-assertions` (off otherwise, `--debug` included). |
+| `--checks=abort` | An index out of bounds or a division by zero ends the program instead of throwing. |
+| `--warn-heap` | Lists every allocation left on the heap, with the reason. |
+| `--no-warn-cycles` | Does not report classes that can form reference cycles. |
+| `--dump-ir` | Also writes the IR from the Kotlin compiler, and ktc2's own after each pass (`kir/`). |
+| `-q`, `--quiet` | No line for each step. |
+| `--set <key=value>` | A setting for this command only. |
+| `--settings` | Prints every setting, its value, and where the value comes from. |
+| `--stop-daemon` | Ends the compiler process ktc2 keeps running between commands. |
 
 ### Settings
 
-Every setting comes from the first of: the command (`--set key=value`, or the option that stands
-for it), its environment variable (`KTC2_CC`, `KTC2_CACHE`...), the configuration file, ktc2's
-default. The configuration file is `config/ktc2.toml` next to ktc2's `bin/` (the release has one
-with every setting in it, as comments), or the file `KTC2_CONFIG` names. `ktc2 --settings` lists
-them all, with where each value comes from.
+Each setting comes from the first of these that has it:
+
+1. the command (`--set key=value`, or the option that stands for it);
+2. its environment variable (`KTC2_CC`, `KTC2_CACHE`...);
+3. the configuration file: `config/ktc2.toml` next to ktc2's `bin/`, or the file `KTC2_CONFIG`
+   names (the release's file lists every setting, as comments);
+4. ktc2's default.
+
+`ktc2 --settings` lists them all, with where each value comes from.
 
 ```toml
 cache = "~/.ktc2/cache"          # where fetched sources are kept
@@ -216,30 +277,51 @@ cc = "clang"
 compilerOpts = ["-march=native"] # those of KTC2_COPT and -copt are added to these
 ```
 
-A module may name Maven repositories of its own, tried before those of the settings, with the
-same `[[maven]]` tables in its `module.ktc2.toml`. A module file is shared and a secret is not: its
-`user` and `password` (or `token`) take the environment (`${env:NAME}`), or come from the entry of
-the configuration file with the same `url`, as Maven's `settings.xml` gives them to a repository a
-project names.
+A module may name Maven repositories of its own, with the same `[[maven]]` tables in its
+`module.ktc2.toml`. They are tried before those of the settings. A module file is shared and a
+secret is not, so its `user` and `password` (or `token`) come either from the environment
+(`${env:NAME}`), or from the configuration file's entry with the same `url`, as Maven's
+`settings.xml` does.
 
-The first command starts a compiler process that stays for the next ones, which makes them
-more than ten times faster (about 1 s for a small program instead of 13). It ends by itself
-after half an hour without a command; `KTC2_DAEMON=0` does without it.
+### The compiler process
+
+The first command starts a compiler process that stays for the next ones. That makes them more
+than ten times faster: about 1 s for a small program instead of 13. It ends by itself after half
+an hour without a command. `KTC2_DAEMON=0` does without it.
 
 ## Compilers and systems
 
-The generated C is C11. On Windows the whole test suite runs with gcc, and the showcase's
-tests also pass with clang and with MSVC. On macOS (ARM64) the whole suite runs with Apple
-clang, and the showcase with SDL3. On Linux the suite runs with gcc, and the CI job runs every
-program again with AddressSanitizer. Android is not there yet.
+The generated C is C11.
 
-On macOS a program can be built for both processors at once, one universal program holding an
-arm64 and an x86_64 build: `--universal`, or the setting `build.macosArch` (`["arm64", "x86_64"]`,
-or one of them for that one only; `KTC2_MACOS_ARCH`). Apple clang compiles each file for each
-architecture; through CMake it is `CMAKE_OSX_ARCHITECTURES`, and the `sdl3` module then builds SDL3
-for both instead of taking the system's. Checked on an ARM64 Mac, the x86_64 half run by Rosetta:
-the C interop programs and the showcase's self-tests, the same on both. Other systems ignore the
-setting: ktc2 does not cross-compile.
+| System | What is checked |
+|---|---|
+| Windows | The whole test suite with clang and gcc; the C of every test program with MSVC. |
+| macOS (ARM64) | The whole suite with Apple clang, and the showcase with SDL3. |
+| Linux | The whole suite, then every program again under AddressSanitizer (on CI). |
+| Android | Not there yet. |
+
+On macOS a program can be built for both processors at once: one universal program holding an
+arm64 and an x86_64 build.
+
+- Use `--universal`, or the setting `build.macosArch` (`["arm64", "x86_64"]`, or just one;
+  `KTC2_MACOS_ARCH`).
+- Apple clang compiles each file for each architecture. Through CMake it is
+  `CMAKE_OSX_ARCHITECTURES`, and the `sdl3` module then builds SDL3 for both instead of taking
+  the system's.
+- Checked on an ARM64 Mac, the x86_64 half run by Rosetta: the C interop programs and the
+  showcase's self-tests give the same on both.
+- Other systems ignore the setting: ktc2 does not cross-compile.
+
+## The repository
+
+| Directory | What it holds |
+|---|---|
+| `compiler/` | ktc2 itself (Kotlin, built by Gradle). |
+| `modules/stdlib/` | The module every program is compiled with: the list of the standard library's files, ktc2's platform layer for it, and the C runtime. |
+| `modules/` | The bundled modules: each its module file, the list of the library's files it compiles, and ktc2's own files. The library's sources are fetched by ktc2. |
+| `compat/` | The `ktc2.` package for the JVM and Kotlin/Native, so a program that uses it runs there too. |
+| `tests/` | Test programs, the standard library's tests, each library's own tests, and the Kotlin compiler's box tests (`tests/README.md`). |
+| `examples/` | Programs for a desktop, the showcase among them. |
 
 ## Working on ktc2
 
@@ -247,11 +329,25 @@ setting: ktc2 does not cross-compile.
 ./gradlew test --rerun
 ```
 
-runs the tests under `tests/` twice - as C, compiled with `-Wall -Werror` and checked for leaks, and
-on the JVM - and compares what they print, test by test: ktc2's own tests, written as Kotlin
-Multiplatform's common tests are with `kotlin.test`, the Kotlin standard library's own tests, the
-bundled libraries' own tests, the Kotlin compiler's box tests, and whole programs (C interop, programs
-that must be refused) (`tests/README.md`).
-A job on GitHub runs all of it on Linux, macOS and Windows on every push. `DESIGN.md` describes
-how ktc2 works, `PLAN.md` what is left to do, `docs/HISTORY.md` how it got here; `CLAUDE.md` is
-the short map of the code and of how to work on it.
+This runs the tests under `tests/` twice, and compares what they print, test by test:
+
+- as C, compiled with `-Wall -Werror` and checked for leaks;
+- on the JVM.
+
+The tests are:
+
+- ktc2's own tests, written with `kotlin.test`;
+- the Kotlin standard library's own tests;
+- the bundled libraries' own tests;
+- the Kotlin compiler's box tests;
+- whole programs (C interop, and programs that must be refused).
+
+See `tests/README.md` for the details. A GitHub job runs it all on Linux, macOS and Windows on
+every push.
+
+| Document | What it is |
+|---|---|
+| `DESIGN.md` | How ktc2 works. |
+| `PLAN.md` | What is left to do. |
+| `docs/HISTORY.md` | How it got here. |
+| `CLAUDE.md` | A short map of the code and of how to work on it. |

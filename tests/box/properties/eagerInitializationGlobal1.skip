@@ -1,0 +1,1 @@
+boxTest: `@EagerInitialization` on one property of a file: Kotlin/Native initializes that property when the program starts, alone (the file's other properties wait for their first use); ktc2 initializes a file's properties together, at the first use of any of them, and has no initialization at start (PLAN.md 2.3).

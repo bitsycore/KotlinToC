@@ -1,0 +1,1 @@
+boxTest: checks the qualified name of a class without a package (`C`), which the suite compiles in a package of the test's own (`boxtest.reflection...`), as every box test of a group shares one program.

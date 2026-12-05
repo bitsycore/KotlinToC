@@ -1,0 +1,1 @@
+An `internal` member of one module that a class of another module declares again, without overriding it (it cannot see it): the suite compiles the modules as one program, where the second overrides the first, so a call through the first module's class reaches the override. Passes once the harness compiles each `// MODULE:` of a test as a module of its own.

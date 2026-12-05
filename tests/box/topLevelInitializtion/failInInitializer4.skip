@@ -1,0 +1,1 @@
+boxTest: an initializer of a file's `@ThreadLocal` property that throws: Kotlin/Native wraps the exception in `FileFailedToInitializeError` (an Error, with it as its cause) and throws that error again, without a cause, at each later use; ktc2 lets the exception through as it is (PLAN.md 2.3).

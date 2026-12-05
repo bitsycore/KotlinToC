@@ -1,0 +1,1 @@
+boxTest: a `return@build` inside a suspend lambda passed to a `suspend inline` function: ktc2 does not expand suspend lambdas in place (a closure is made, and the return only leaves it, so the lambda runs twice where Kotlin returns at once). PLAN.md 2.3.

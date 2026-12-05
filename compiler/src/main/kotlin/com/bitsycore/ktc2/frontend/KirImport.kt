@@ -54,6 +54,8 @@ private val kCMacros = setOf(
 	"NAN", "INFINITY", "HUGE_VAL", "HUGE_VALF", "HUGE_VALL", "FP_NAN", "FP_INFINITE", "FP_ZERO", "FP_NORMAL", "FP_SUBNORMAL",
 	"MATH_ERRNO", "MATH_ERREXCEPT", "math_errhandling", "M_E", "M_LOG2E", "M_LOG10E", "M_LN2", "M_LN10", "M_PI", "M_PI_2",
 	"M_PI_4", "M_1_PI", "M_2_PI", "M_2_SQRTPI", "M_SQRT2", "M_SQRT1_2",
+	// Keywords of compilers of Windows, and macros of its headers.
+	"_inline", "_asm", "_cdecl", "_stdcall", "_fastcall", "_far", "_near", "_pascal", "_export", "_huge", "_based",
 	"EOF", "BUFSIZ", "FILENAME_MAX", "FOPEN_MAX", "L_tmpnam", "TMP_MAX", "SEEK_SET", "SEEK_CUR", "SEEK_END", "stdin",
 	"stdout", "stderr", "EXIT_SUCCESS", "EXIT_FAILURE", "RAND_MAX", "MB_CUR_MAX", "MB_LEN_MAX", "errno", "EDOM",
 	"ERANGE", "EILSEQ", "CLOCKS_PER_SEC", "TIME_UTC",
@@ -75,7 +77,12 @@ internal fun cSuffix(inName: String): String =
 /** Makes [inName] a valid, non-reserved C identifier. */
 internal fun cIdentifier(inName: String): String {
 	val vClean = cSuffix(inName)
-	return if (vClean.isEmpty() || vClean[0].isDigit() || vClean in kCKeywords || vClean in kCMacros) "_$vClean" else vClean
+	// A keyword or a macro takes `_` after it: before it, it may be a compiler's own keyword (`_inline`, a macro of Windows' headers).
+	return when {
+		vClean.isEmpty() || vClean[0].isDigit() -> "_$vClean"
+		vClean in kCKeywords || vClean in kCMacros -> "${vClean}_"
+		else -> vClean
+	}
 }
 
 /**
@@ -976,9 +983,19 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 		return vClass.superTypes.firstNotNullOfOrNull { findSuperType(close(it, vSubst), inTarget) }
 	}
 
-	/** The type arguments [inTarget] has when a value of [inType] is seen as it (`Any?` when unknown). */
+	/**
+	 * What a type parameter of a class stands for where nothing says: `Any?`, or its bound when that is a number
+	 * (`class IcLong<T : Long>`), the one thing an instance can hold, laid out as such.
+	 */
+	private fun unknownArgument(inParameter: IrTypeParameter): IrType {
+		val vBound = inParameter.superTypes.singleOrNull() as? IrSimpleType ?: return mBuiltIns.anyNType
+		if (vBound.classOrNull == null || vBound.isMarkedNullable()) return mBuiltIns.anyNType
+		return if (kTypeOf(vBound) is KPrimType) vBound else mBuiltIns.anyNType
+	}
+
+	/** The type arguments [inTarget] has when a value of [inType] is seen as it (`Any?` when unknown, or a number bound). */
 	internal fun superArguments(inType: IrType?, inTarget: IrClass): List<IrType> =
-		inType?.let { findSuperType(it, inTarget) }?.let { argumentsOf(it) } ?: classParameters(inTarget).map { mBuiltIns.anyNType }
+		inType?.let { findSuperType(it, inTarget) }?.let { argumentsOf(it) } ?: classParameters(inTarget).map { unknownArgument(it) }
 
 	/** The substitution for a call to [inFunction]: its class's type arguments, then its own. */
 	internal fun substFor(inFunction: IrFunction, inClassArguments: List<IrType>, inOwnArguments: List<IrType?>): Subst {
@@ -1171,7 +1188,9 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 			var vSuffix = if (vKey.arguments.isEmpty()) "" else "__" + vKey.arguments.joinToString("_") { mangle(it) }
 			// A local class has no name of its own that is unique in the program.
 			// Nor a class inside one (the companion of a local class): its name is made of its outer classes' names only.
-			val vIsInLocal = generateSequence(inClass.parent) { (it as? IrClass)?.parent }.firstOrNull { it !is IrClass } !is IrFile
+			// Nor an object expression a class holds directly (the argument of an enum entry: `A(object : I {...})`).
+			val vIsInLocal = generateSequence(inClass.parent) { (it as? IrClass)?.parent }.firstOrNull { it !is IrClass } !is IrFile ||
+				generateSequence(inClass) { it.parent as? IrClass }.any { it.name.isSpecial }
 			if (vIsInLocal) vSuffix += "__local${mClassList.size}"
 			val vUnit = KUnit(vFile.packageFqName.asString(), nestedName(inClass) + vSuffix)
 			val vClass = KClass(cPrefix(vUnit.pkg) + cSuffix(nestedName(inClass)) + vSuffix, vUnit, vSuper, jvmNameOf(inClass))
@@ -1359,6 +1378,9 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 	private val mLocalCaptures = HashMap<KClass, LocalCaptures>()
 	private val mLatestLocalClass = HashMap<IrClass, KClass>()
 
+	/** The reified type parameters around a local class declared in an inline expansion, as that expansion has them. */
+	private val mLocalReified = HashMap<KClass, Subst>()
+
 	/** What a local class captures, as its latest declaration said: given to each instantiation of the class. */
 	private class LocalTemplate(
 		val captures: List<Triple<IrValueDeclaration, KType, KField?>>,
@@ -1391,6 +1413,10 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 			mClasses[Mono(inClass, classArguments(inClass, emptyList()).map { kTypeOf(it) ?: KObjType })]?.takeIf { it !in mLocalCaptures }
 		val vClass = vEarlier ?: classFor(inClass, inFresh = true) ?: return null
 		mLatestLocalClass[inClass] = vClass
+		// A class declared in an inline function with reified type parameters is of one expansion: its members read them
+		// as that expansion has them (`T::class`, `x is T`), not erased as the class's own arguments are.
+		val vReified = classParameters(inClass).filter { it.isReified }.mapNotNull { vParameter -> contextSubst[vParameter.symbol]?.let { vParameter.symbol to it } }.toMap()
+		if (vReified.isNotEmpty()) mLocalReified[vClass] = vReified
 		val vTemplate = LocalTemplate(inCaptures, inFunctions, inLambdas, inWeak)
 		mLocalTemplates[inClass] = vTemplate
 		return addLocalCaptures(vClass, vTemplate)
@@ -2362,7 +2388,8 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 				mPending += { build(inTries + 1) }
 				return
 			}
-			BodyBuilder(this, vFunction, inFunction, vFile, inSubst).buildClosure(vCaptures?.bindings ?: emptyList(), null, vCaptures?.lambdas ?: emptyMap())
+			val vBodySubst = vClass?.let { mLocalReified[it] }?.let { inSubst + it } ?: inSubst
+			BodyBuilder(this, vFunction, inFunction, vFile, vBodySubst).buildClosure(vCaptures?.bindings ?: emptyList(), null, vCaptures?.lambdas ?: emptyMap())
 		}
 		mPending += { build(0) }
 		return vFunction

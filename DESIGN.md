@@ -526,7 +526,18 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
   ktc2 keeps the element type and reads an element without a check, where Kotlin/Native erases it and
   checks at the read; the ClassCastException comes earlier, never a String read as a `Data` (the owner,
   2026-11-23; `tests/integration/native/ArrayCastElements`, whose `.expected` is Native's: the JVM's
-  arrays know their type and refuse every such cast).
+  arrays know their type and refuse every such cast). A safe cast to a type parameter that is not reified
+  (`a as? T`, `T : I<T>`) tests its first bound, which Kotlin erases `T` to: null for what is not an I. A cast to a
+  reified `T` that is a number (`x as T`, `T` = Int) tests the box, as `x as Int` does.
+- **A class's type argument nothing gives** (a member of `IcLong<T : Long>` reached through a `T` erased elsewhere) is
+  `Any?`, or the bound when the bound is a number: an instance can only hold that, laid out as a number, and a view as
+  `IcLong<Any>` would read its field as an object (`unknownArgument`).
+- **A class declared in an inline function with reified type parameters** (`object : I { ... T::class ... }`) is a
+  class of its own for each expansion, as a local class always is; its members read the reified parameters as that
+  expansion has them (`mLocalReified`), where the class's own arguments are erased to `Any`.
+- **The companion object of a class** is made by the first object of the class, after the constructor's arguments
+  are evaluated and before its allocation, as Kotlin/Native initializes a class; the JVM does it before the arguments
+  (`tests/integration/native/ClassInitializerOrder`).
 - **An instance of an annotation class** (`Anno(1, "a")`) has the members Kotlin/Native's lowering gives it:
   `toString()` as `@pkg.Anno(x=1, s=a)` (arrays by their contents, an unsigned array by its own `toString`), `equals`
   member by member (arrays by their contents) and `hashCode` by the JVM's rule. `AnnotationMembers.kt` gives the class's
@@ -1015,9 +1026,11 @@ kotlinx.serialization), a function named as a class (`fun DayOfWeek(isoDayNumber
 `enum class DayOfWeek` in kotlinx-datetime). The emitter renames the property (`_value`) or the
 function (`_fun`) before it writes anything (`renameClashingGlobals`).
 
-A name of a local, a parameter or a field that C reserves gets a `_` in front (`cIdentifier`): C's keywords, and the
+A name of a local, a parameter or a field that C reserves gets a `_` after it (`cIdentifier`): C's keywords, the
 object-like macros of the headers a program includes (`NAN`, `INFINITY`, `EOF`, `INT_MAX`, `stdin`, `errno`, `M_PI`...),
-which the preprocessor would replace (`kCMacros`).
+which the preprocessor would replace, and the keywords of Windows' compilers that its headers define (`_inline`, `_asm`,
+`_cdecl`) (`kCMacros`). Not in front: `_inline` is itself one of those (a local `inline` broke every program on Windows
+that had one). A name that begins with a digit gets the `_` in front.
 
 | | State |
 |---|---|

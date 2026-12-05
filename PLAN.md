@@ -39,17 +39,17 @@ the base is fine when plain Kotlin needs it.
 No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 
 ---------------------------------------------------------------------------
-## 1. Where it stands (2026-12-04)
+## 1. Where it stands (2026-12-05)
 ---------------------------------------------------------------------------
 
-- **Last green push**: `8b646895` (2026-11-23, the array casts): CI green on Linux, macOS, Windows, MSVC and
+- **Last green push**: `b5c31067` (2026-12-05, every box test of one file): CI green on Linux, macOS, Windows, MSVC and
   AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`).
 - **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
   standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.
 - **The suite**: five categories, about 125 programs and groups: `integration` (51 files), `ktc2` (146 files of
   ktc2's own tests), `stdlib` (180 files of the standard library's tests and 17 of Kotlin/Native's runtime tests),
-  `box` (2,576 of the Kotlin compiler's box tests: the coroutines' 425 and 2,151 more, `inlineClasses` the last folder taken) and `modules` (557 files of the
-  bundled libraries' own tests). No `.pending`; the `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
+  `box` (6,351 of the Kotlin compiler's box tests, 878 of them of several files; 20 pending, each with its reason) and
+  `modules` (557 files of the bundled libraries' own tests). The `.skip` lines each state a difference the owner accepted (section 7); the `.cycles` files are tests that make cycles of their own.
 - **The libraries**: kotlinx.coroutines (with -test), kotlinx.serialization (with JSON, json-io, CBOR, Protocol
   Buffers and properties), kotlinx-io,
   kotlinx-datetime, kotlinx.collections.immutable and atomicfu are bundled as they are and pass their own tests in C
@@ -81,7 +81,7 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 ### 2.3 The box tests: what is left of them
 Every box test `tools/select_box.py` takes (those every back end runs, without several files, language options,
 assertion modes or the JVM) is in since 2026-12-05: 5,050 outside coroutines, the last 900 or so of 138 smaller folders
-taken at once. Four are pending, each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an
+taken at once, and 894 of several files. Four of one file are pending, each with its reason (a reified type inferred with the JVM's `java.io.Serializable`; an
 instance of an annotation class of the standard library, whose class ktc2 does not compile; two that use Kotlin/Native's
 internal intrinsics of `@Volatile` and of array elements, which are not public API); a test the compiler's suite leaves out on
 the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in C only. To take a folder: the clone (`git clone --depth 1 --filter=blob:none
@@ -90,9 +90,24 @@ compiler/testData/codegen/box` in it), `python -I tools/select_box.py build/kotl
 tests/box/<dir>`, `KTC2_TEST_CATEGORIES=box KTC2_TEST_FILTER=tests/box/<dir>`, fix (a regression test for each bug),
 the whole suite, a commit per folder or per few. A file that does not compile stops its whole group: look at the
 `error:` and `not supported yet` lines of the log first. What is left:
-- [ ] The box tests `select_box.py` leaves out: those of several files (`// FILE:`, `// MODULE:`, 1,327 outside coroutines, the
-  largest part, which needs the harness to write each file of a test apart), those of a language option
-  (`// LANGUAGE:`) and the assertion modes (`// ASSERTIONS_MODE:`, ktc2's `-ea`). To be counted and ordered first.
+- [ ] The box tests `select_box.py` leaves out: those of a language option (`// LANGUAGE:`) and the assertion modes
+  (`// ASSERTIONS_MODE:`, ktc2's `-ea`). To be counted and ordered first. Those of several files (`// FILE:`,
+  `// MODULE:`) are in since 2026-12-05 (`select_box.py --several`: 894, each file written apart by the harness, the
+  modules compiled as one program); 14 are pending until the harness compiles each `// MODULE:` as a module of its own
+  (their modules declare the same names, or an `internal` member again).
+- [ ] What those found, each a `.skip` naming it:
+  - A suspend lambda passed to a `suspend inline` function is a closure, not expanded in place: a non-local return
+    from it only leaves the lambda (`coroutines/inlineSuspendLambdaNonLocalReturn`, `nonLocalReturns/suspendConversion`).
+    The state machine of the function around it would take the lambda's suspensions (2 days).
+  - `is SuspendFunctionN` tests the `FunctionN+1` a suspend function is in C, which a plain function of that arity
+    passes too; a reference adapted to a suspend type is equal to the one not adapted (`suspendFunctionIsAs`,
+    `equality/conversionCombinations`). A mark on the classes of suspend lambdas and references (1 day).
+  - Two references to a fun interface's constructor (`::KSupplier`) are not equal (`funInterfaceConstructorEquality`).
+  - An object expression in a lambda an inline function expands twice is two classes, and the object of the first,
+    read back through an erased `Pair<T>`, is refused as one of the second (`inline/crossinlineLambdaAllocation`).
+  - `@EagerInitialization` of one property at the start of the program (`properties/eagerInitializationGlobal1`, 2,
+    4); a file initializer that throws, wrapped in `FileFailedToInitializeError` (`failInInitializer3`, 4).
+  - `delegatedProperty/genericDelegateUncheckedCast1`: the second case of `box/bridges/test21` (section 7, "To decide").
 - [ ] `@Volatile` on a property that holds an object: read and written as any other (a number or Boolean is
   sequentially consistent since 2026-12-05, `KTC2_VOLATILE_LOAD`); it needs the counting's own atomic exchange.
 - [ ] A class declared inside a lambda is named without the lambda's `invoke`: `main$4$1` where Kotlin/Native says
@@ -214,7 +229,10 @@ Go and Swift are the references. By expected gain, each measured first (`tools/b
   back as a String, which Kotlin checks where it is read: ktc2 reads it as what it is not, unsafe as the arrays were.
   Options: (a) leave it skipped with the family above; (b) check a value of a generic class's field where it is read
   as a narrower class, when the class is seen through an erased view (a test of the class on each such read).
-  Recommended: (a) for now, (b) with the next unsafe case found: it is rare (a store through `as Base<Data>`).
+  Recommended: (a) for now, (b) with the next unsafe case found: it is rare (a store through `as Base<Data>`). The
+  next one was found on 2026-12-05 (`box/delegatedProperty/genericDelegateUncheckedCast1`: an Int put into a
+  `Delegate<String>` through `as Delegate<Int>`, read back by a delegated `String` property; the program ends): skipped
+  meanwhile, the owner's to decide.
 - Not differences (either platform is right): two entries a `HashMap` hands out for one key are equal and not the
   same object; the last digit of the C library's mathematics.
 

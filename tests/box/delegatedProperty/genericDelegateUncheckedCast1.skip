@@ -1,0 +1,1 @@
+boxTest: an Int stored through an unchecked cast (`del as Delegate<Int>`) and read back as a String by a delegated property: Kotlin checks it where it is read and throws ClassCastException, ktc2 reads it as what it is not and the program ends. The unchecked casts the owner accepted (PLAN.md, section 7), the second case of `box/bridges/test21`.
